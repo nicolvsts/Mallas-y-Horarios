@@ -1,18 +1,26 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'horario-uni-state-v2';
-  const HOUR_HEIGHT = 60;
-  const DEFAULT_DURATION_MIN = 90;
+  const STORAGE_KEY = 'horario-uni-state-v3';
 
   const DAYS = [
-    { id: 1, name: 'Lunes', short: 'Lun' },
-    { id: 2, name: 'Martes', short: 'Mar' },
-    { id: 3, name: 'Miércoles', short: 'Mié' },
-    { id: 4, name: 'Jueves', short: 'Jue' },
-    { id: 5, name: 'Viernes', short: 'Vie' },
-    { id: 6, name: 'Sábado', short: 'Sáb' },
-    { id: 7, name: 'Domingo', short: 'Dom' },
+    { id: 1, name: 'Lunes' },
+    { id: 2, name: 'Martes' },
+    { id: 3, name: 'Miércoles' },
+    { id: 4, name: 'Jueves' },
+    { id: 5, name: 'Viernes' },
+    { id: 6, name: 'Sábado' },
+  ];
+
+  const BLOCKS = [
+    { id: '1-2',   label: '1-2',   time: '08:15 - 09:25' },
+    { id: '3-4',   label: '3-4',   time: '09:40 - 10:50' },
+    { id: '5-6',   label: '5-6',   time: '11:05 - 12:15' },
+    { id: '7-8',   label: '7-8',   time: '12:30 - 13:40' },
+    { id: '9-10',  label: '9-10',  time: '14:40 - 15:50', afterLunch: true },
+    { id: '11-12', label: '11-12', time: '16:05 - 17:15' },
+    { id: '13-14', label: '13-14', time: '17:30 - 18:40' },
+    { id: '15-16', label: '15-16', time: '18:50 - 20:00' },
   ];
 
   const PALETTE = [
@@ -34,10 +42,6 @@
     theme: 'light',
     cardStyle: 'soft',
     showSaturday: false,
-    showSunday: false,
-    startHour: 8,
-    endHour: 20,
-    showTime: true,
     showType: true,
     showRoom: true,
     showProfessor: true,
@@ -49,61 +53,49 @@
   let selectedSlotType = 'Cátedra';
   let toastTimer = null;
 
-  // Estado temporal de drag & drop y resize
-  let dragPayload = null; // { kind: 'course', courseId } | { kind: 'slot', courseId, slotId, durationMin }
-  let activePreviewEl = null;
-  let suppressNextBlockClick = false;
+  // Estado temporal de drag & drop
+  let dragPayload = null; // { kind: 'course', courseId } | { kind: 'slot', courseId, slotId }
 
   /* ===========================
      Utilidades
      =========================== */
+  function cloneDefault() {
+    return JSON.parse(JSON.stringify(DEFAULT_STATE));
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return structuredClone(DEFAULT_STATE);
+      if (!raw) return cloneDefault();
       const parsed = JSON.parse(raw);
       return {
-        ...structuredClone(DEFAULT_STATE),
+        ...cloneDefault(),
         ...parsed,
         courses: Array.isArray(parsed.courses) ? parsed.courses : [],
       };
     } catch {
-      return structuredClone(DEFAULT_STATE);
+      return cloneDefault();
     }
   }
 
   function saveState() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Ignorar si almacenamiento local no está disponible
+    }
   }
 
   function uid(prefix = 'id') {
     return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   }
 
-  function toMinutes(timeStr) {
-    const [h, m] = timeStr.split(':').map(Number);
-    return h * 60 + m;
-  }
-
-  function minutesToTime(totalMin) {
-    const clamped = Math.max(0, Math.min(23 * 60 + 59, totalMin));
-    return `${pad(Math.floor(clamped / 60))}:${pad(clamped % 60)}`;
-  }
-
-  function snapMinutes(min, step = 15) {
-    return Math.round(min / step) * step;
-  }
-
-  function pad(n) {
-    return String(n).padStart(2, '0');
-  }
-
   function hexToRgb(hex) {
-    const clean = hex.replace('#', '');
+    const clean = (hex || '#4f46e5').replace('#', '');
     const full = clean.length === 3
       ? clean.split('').map(c => c + c).join('')
       : clean;
-    const num = parseInt(full, 16);
+    const num = parseInt(full, 16) || 0;
     return {
       r: (num >> 16) & 255,
       g: (num >> 8) & 255,
@@ -130,6 +122,7 @@
 
   function showToast(msg) {
     const el = document.getElementById('toast');
+    if (!el) return;
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(toastTimer);
@@ -143,79 +136,15 @@
   }
 
   function getVisibleDays() {
-    return DAYS.filter(d => {
-      if (d.id === 6) return state.showSaturday;
-      if (d.id === 7) return state.showSunday;
-      return true;
+    return DAYS.filter(d => (d.id === 6 ? state.showSaturday : true));
+  }
+
+  function clearDragHighlight() {
+    document.querySelectorAll('.slot-cell.drag-over').forEach(td => {
+      td.classList.remove('drag-over');
+      td.style.removeProperty('--drop-color');
+      td.style.removeProperty('--drop-bg');
     });
-  }
-
-  function clearDropPreview() {
-    if (activePreviewEl && activePreviewEl.parentNode) {
-      activePreviewEl.remove();
-    }
-    activePreviewEl = null;
-    document.querySelectorAll('.day-col.drag-over').forEach(c => c.classList.remove('drag-over'));
-  }
-
-  /* ===========================
-     Cálculo de solapamientos
-     =========================== */
-  function layoutDayEvents(events) {
-    if (!events.length) return { laidOut: [], conflicts: 0 };
-
-    const sorted = [...events].sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin);
-    const groups = [];
-    let currentGroup = [];
-    let groupEnd = -1;
-
-    for (const ev of sorted) {
-      if (!currentGroup.length || ev.startMin < groupEnd) {
-        currentGroup.push(ev);
-        groupEnd = Math.max(groupEnd, ev.endMin);
-      } else {
-        groups.push(currentGroup);
-        currentGroup = [ev];
-        groupEnd = ev.endMin;
-      }
-    }
-    if (currentGroup.length) groups.push(currentGroup);
-
-    let conflicts = 0;
-    const laidOut = [];
-
-    for (const group of groups) {
-      const cols = [];
-      for (const ev of group) {
-        let placed = false;
-        for (let i = 0; i < cols.length; i++) {
-          if (cols[i] <= ev.startMin) {
-            cols[i] = ev.endMin;
-            ev._col = i;
-            placed = true;
-            break;
-          }
-        }
-        if (!placed) {
-          ev._col = cols.length;
-          cols.push(ev.endMin);
-        }
-      }
-      const totalCols = cols.length;
-      const hasConflict = totalCols > 1;
-      if (hasConflict) conflicts += group.length - 1;
-
-      for (const ev of group) {
-        laidOut.push({
-          ...ev,
-          col: ev._col,
-          totalCols,
-          hasConflict,
-        });
-      }
-    }
-
-    return { laidOut, conflicts };
   }
 
   /* ===========================
@@ -224,20 +153,28 @@
   function render() {
     document.documentElement.setAttribute('data-theme', state.theme);
 
-    document.getElementById('displayTitle').textContent = state.title || 'Mi Horario Universitario';
+    const titleEl = document.getElementById('displayTitle');
+    if (titleEl) titleEl.textContent = state.title || 'Mi Horario Universitario';
+
     const subEl = document.getElementById('displaySubtitle');
-    subEl.textContent = state.subtitle || '';
-    subEl.style.display = state.subtitle ? 'block' : 'none';
+    if (subEl) {
+      subEl.textContent = state.subtitle || '';
+      subEl.style.display = state.subtitle ? 'block' : 'none';
+    }
 
     const totalCourses = state.courses.length;
     const totalBlocks = state.courses.reduce((acc, c) => acc + (c.slots ? c.slots.length : 0), 0);
-    document.getElementById('summaryStats').textContent =
-      `${totalCourses} ${totalCourses === 1 ? 'asignatura' : 'asignaturas'} · ${totalBlocks} ${totalBlocks === 1 ? 'bloque' : 'bloques'}`;
-    document.getElementById('scheduleMeta').textContent =
-      `${totalCourses} ${totalCourses === 1 ? 'ramo' : 'ramos'} · ${totalBlocks} ${totalBlocks === 1 ? 'bloque' : 'bloques'}`;
+    const statsEl = document.getElementById('summaryStats');
+    if (statsEl) {
+      statsEl.textContent = `${totalCourses} ${totalCourses === 1 ? 'asignatura' : 'asignaturas'} · ${totalBlocks} ${totalBlocks === 1 ? 'bloque' : 'bloques'}`;
+    }
+    const metaEl = document.getElementById('scheduleMeta');
+    if (metaEl) {
+      metaEl.textContent = `${totalCourses} ${totalCourses === 1 ? 'ramo' : 'ramos'} · ${totalBlocks} ${totalBlocks === 1 ? 'bloque' : 'bloques'}`;
+    }
 
     renderCourseList();
-    renderGrid();
+    renderTable();
     renderLegend();
     syncControls();
   }
@@ -246,22 +183,23 @@
     const listEl = document.getElementById('courseList');
     const emptyEl = document.getElementById('emptyCourses');
     const dragHint = document.getElementById('dragHint');
+    if (!listEl) return;
     listEl.innerHTML = '';
 
     if (!state.courses.length) {
-      emptyEl.hidden = false;
-      dragHint.hidden = true;
+      if (emptyEl) emptyEl.hidden = false;
+      if (dragHint) dragHint.hidden = true;
       return;
     }
-    emptyEl.hidden = true;
-    dragHint.hidden = false;
+    if (emptyEl) emptyEl.hidden = true;
+    if (dragHint) dragHint.hidden = false;
 
     for (const course of state.courses) {
       const slotCount = course.slots ? course.slots.length : 0;
       const item = document.createElement('div');
       item.className = 'course-item';
       item.draggable = true;
-      item.title = 'Arrastra al horario para ubicar un bloque';
+      item.title = 'Arrastra a cualquier bloque del horario';
 
       item.innerHTML = `
         <span class="drag-grip" aria-hidden="true">
@@ -278,7 +216,7 @@
           <div class="course-item-slots">${slotCount} ${slotCount === 1 ? 'bloque' : 'bloques'} en horario</div>
         </div>
         <div class="course-item-actions">
-          <button type="button" class="icon-btn add-slot-quick-btn" title="Agregar bloque manual" aria-label="Agregar bloque de ${escapeHtml(course.name)}">
+          <button type="button" class="icon-btn add-slot-quick-btn" title="Agregar a un bloque" aria-label="Agregar bloque de ${escapeHtml(course.name)}">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </button>
           <button type="button" class="icon-btn edit-course-btn" title="Editar asignatura" aria-label="Editar ${escapeHtml(course.name)}">
@@ -288,7 +226,7 @@
       `;
 
       item.addEventListener('dragstart', e => {
-        dragPayload = { kind: 'course', courseId: course.id, durationMin: DEFAULT_DURATION_MIN };
+        dragPayload = { kind: 'course', courseId: course.id };
         e.dataTransfer.effectAllowed = 'copy';
         e.dataTransfer.setData('text/plain', course.id);
         item.classList.add('dragging');
@@ -297,20 +235,19 @@
       item.addEventListener('dragend', () => {
         item.classList.remove('dragging');
         dragPayload = null;
-        clearDropPreview();
+        clearDragHighlight();
       });
 
       item.querySelector('.add-slot-quick-btn').addEventListener('click', e => {
         e.stopPropagation();
-        const startMin = state.startHour * 60 + 30;
         openSlotModal({
           courseId: course.id,
           slotId: null,
           day: 1,
-          start: minutesToTime(startMin),
-          end: minutesToTime(startMin + DEFAULT_DURATION_MIN),
+          blockId: BLOCKS[0].id,
           type: 'Cátedra',
           room: '',
+          showPositionPickers: true,
         });
       });
 
@@ -323,328 +260,194 @@
     }
   }
 
-  function renderGrid() {
-    const grid = document.getElementById('scheduleGrid');
+  function renderTable() {
+    const thead = document.getElementById('scheduleHead');
+    const tbody = document.getElementById('scheduleBody');
+    if (!thead || !tbody) return;
+
     const visibleDays = getVisibleDays();
-    const startHour = Number(state.startHour);
-    const endHour = Number(state.endHour);
-    const totalHours = Math.max(1, endHour - startHour);
-    const totalHeight = totalHours * HOUR_HEIGHT;
 
-    grid.innerHTML = '';
-    grid.style.setProperty('--hour-height', `${HOUR_HEIGHT}px`);
-    grid.style.gridTemplateColumns = `var(--time-col-width) repeat(${visibleDays.length}, minmax(0, 1fr))`;
+    // Encabezado fijo: Hora | Bloques | Lunes | Martes | Miércoles | Jueves | Viernes (+ Sábado opc.)
+    thead.innerHTML = '';
+    const headRow = document.createElement('tr');
+    headRow.innerHTML = `
+      <th class="col-hora">Hora</th>
+      <th class="col-bloques">Bloques</th>
+      ${visibleDays.map(d => `<th>${escapeHtml(d.name)}</th>`).join('')}
+    `;
+    thead.appendChild(headRow);
 
-    // Esquina superior izquierda
-    const corner = document.createElement('div');
-    corner.className = 'grid-corner';
-    grid.appendChild(corner);
-
-    // Encabezados de días
-    for (const day of visibleDays) {
-      const dh = document.createElement('div');
-      dh.className = 'day-header';
-      dh.textContent = day.name;
-      grid.appendChild(dh);
-    }
-
-    // Columna de horas
-    const timeCol = document.createElement('div');
-    timeCol.className = 'time-col';
-    timeCol.style.height = `${totalHeight}px`;
-
-    for (let h = startHour; h <= endHour; h++) {
-      const lbl = document.createElement('div');
-      lbl.className = 'time-label';
-      lbl.textContent = `${pad(h)}:00`;
-      lbl.style.top = `${(h - startHour) * HOUR_HEIGHT}px`;
-      if (h === endHour) lbl.style.transform = 'translateY(-100%)';
-      timeCol.appendChild(lbl);
-    }
-    grid.appendChild(timeCol);
-
-    // Agrupar eventos por día
-    const byDay = new Map();
-    for (const day of visibleDays) byDay.set(day.id, []);
-
+    // Indexar eventos por clave `${dayId}::${blockId}`
+    const cellMap = new Map();
     for (const course of state.courses) {
       for (const slot of course.slots || []) {
-        const dayId = Number(slot.day);
-        if (!byDay.has(dayId)) continue;
-        byDay.get(dayId).push({
-          course,
-          slot,
-          startMin: toMinutes(slot.start),
-          endMin: toMinutes(slot.end),
-        });
+        const key = `${slot.day}::${slot.blockId}`;
+        if (!cellMap.has(key)) cellMap.set(key, []);
+        cellMap.get(key).push({ course, slot });
       }
     }
 
     let totalConflicts = 0;
+    tbody.innerHTML = '';
 
-    // Columnas por día
-    for (const day of visibleDays) {
-      const col = document.createElement('div');
-      col.className = 'day-col';
-      col.dataset.day = String(day.id);
-      col.style.height = `${totalHeight}px`;
+    for (const blk of BLOCKS) {
+      const tr = document.createElement('tr');
+      if (blk.afterLunch) tr.className = 'after-lunch';
 
-      // Drag & Drop sobre la columna del día
-      col.addEventListener('dragover', e => {
-        if (!dragPayload) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = dragPayload.kind === 'slot' ? 'move' : 'copy';
+      const tdHora = document.createElement('td');
+      tdHora.className = 'cell-hora';
+      tdHora.textContent = blk.time;
+      tr.appendChild(tdHora);
 
-        const course = state.courses.find(c => c.id === dragPayload.courseId);
-        if (!course) return;
+      const tdBloque = document.createElement('td');
+      tdBloque.className = 'cell-bloque';
+      tdBloque.textContent = blk.label;
+      tr.appendChild(tdBloque);
 
-        const rect = col.getBoundingClientRect();
-        const offsetY = Math.max(0, e.clientY - rect.top);
-        const rawMin = startHour * 60 + (offsetY / HOUR_HEIGHT) * 60;
-        const dur = dragPayload.durationMin || DEFAULT_DURATION_MIN;
-        const maxStart = endHour * 60 - Math.min(dur, 30);
-        const snappedStart = Math.max(startHour * 60, Math.min(maxStart, snapMinutes(rawMin, 15)));
-        const snappedEnd = Math.min(endHour * 60, snappedStart + dur);
+      for (const day of visibleDays) {
+        const td = document.createElement('td');
+        td.className = 'slot-cell';
+        td.dataset.day = String(day.id);
+        td.dataset.block = blk.id;
 
-        document.querySelectorAll('.day-col.drag-over').forEach(c => {
-          if (c !== col) c.classList.remove('drag-over');
-        });
-        col.classList.add('drag-over');
+        const container = document.createElement('div');
+        container.className = 'cell-events';
 
-        if (!activePreviewEl) {
-          activePreviewEl = document.createElement('div');
-          activePreviewEl.className = 'drop-preview';
-        }
-        if (activePreviewEl.parentNode !== col) {
-          col.appendChild(activePreviewEl);
-        }
+        const entries = cellMap.get(`${day.id}::${blk.id}`) || [];
+        const hasConflict = entries.length > 1;
+        if (hasConflict) totalConflicts += entries.length - 1;
 
-        const colors = getEventColors(course.color);
-        const topPx = ((snappedStart - startHour * 60) / 60) * HOUR_HEIGHT;
-        const heightPx = Math.max(28, ((snappedEnd - snappedStart) / 60) * HOUR_HEIGHT);
-        activePreviewEl.style.top = `${topPx + 2}px`;
-        activePreviewEl.style.height = `${heightPx - 4}px`;
-        activePreviewEl.style.setProperty('--preview-color', colors.color);
-        activePreviewEl.style.setProperty('--preview-bg', colors.bg);
-        activePreviewEl.innerHTML = `
-          <span class="drop-preview-time">${minutesToTime(snappedStart)} – ${minutesToTime(snappedEnd)}</span>
-          <span class="drop-preview-title">${escapeHtml(course.name)}</span>
-        `;
-      });
+        for (const { course, slot } of entries) {
+          const colors = getEventColors(course.color);
+          const card = document.createElement('div');
+          card.className = `event-block style-${state.cardStyle}${hasConflict ? ' has-conflict' : ''}`;
+          card.draggable = true;
+          card.style.setProperty('--ev-color', colors.color);
+          card.style.setProperty('--ev-bg', colors.bg);
+          card.style.setProperty('--ev-border', colors.border);
+          card.style.setProperty('--ev-text', colors.text);
 
-      col.addEventListener('dragleave', e => {
-        if (!col.contains(e.relatedTarget)) {
-          col.classList.remove('drag-over');
-          if (activePreviewEl && activePreviewEl.parentNode === col) {
-            activePreviewEl.remove();
-            activePreviewEl = null;
+          const parts = [];
+          if (state.showType && slot.type) {
+            parts.push(`<div class="event-top-row"><span class="event-type-badge">${escapeHtml(slot.type)}</span></div>`);
           }
-        }
-      });
+          parts.push(`<div class="event-title">${escapeHtml(course.name)}</div>`);
+          if (state.showRoom && slot.room) {
+            parts.push(`<div class="event-details"><span class="event-chip">Sala ${escapeHtml(slot.room)}</span></div>`);
+          }
+          if (state.showProfessor && course.professor) {
+            parts.push(`<div class="event-prof">${escapeHtml(course.professor)}</div>`);
+          }
 
-      col.addEventListener('drop', e => {
-        if (!dragPayload) return;
-        e.preventDefault();
-        const payload = { ...dragPayload };
-        clearDropPreview();
+          card.innerHTML = parts.join('');
 
-        const rect = col.getBoundingClientRect();
-        const offsetY = Math.max(0, e.clientY - rect.top);
-        const rawMin = startHour * 60 + (offsetY / HOUR_HEIGHT) * 60;
-        const dur = payload.durationMin || DEFAULT_DURATION_MIN;
-        const maxStart = endHour * 60 - Math.min(dur, 30);
-        const snappedStart = Math.max(startHour * 60, Math.min(maxStart, snapMinutes(rawMin, 15)));
-        const snappedEnd = Math.min(endHour * 60, snappedStart + dur);
-
-        if (payload.kind === 'course') {
-          // Al soltar desde la barra lateral: pedir sala y tipo (Cátedra / Laboratorio / Ayudantía)
-          openSlotModal({
-            courseId: payload.courseId,
-            slotId: null,
-            day: day.id,
-            start: minutesToTime(snappedStart),
-            end: minutesToTime(snappedEnd),
-            type: 'Cátedra',
-            room: '',
+          card.addEventListener('dragstart', e => {
+            e.stopPropagation();
+            dragPayload = { kind: 'slot', courseId: course.id, slotId: slot.id };
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', slot.id);
+            card.classList.add('dragging');
           });
-        } else if (payload.kind === 'slot') {
-          // Mover un bloque ya existente a otro día/hora
-          const course = state.courses.find(c => c.id === payload.courseId);
-          if (!course) return;
-          const slot = (course.slots || []).find(s => s.id === payload.slotId);
-          if (!slot) return;
-          slot.day = day.id;
-          slot.start = minutesToTime(snappedStart);
-          slot.end = minutesToTime(snappedEnd);
-          saveState();
-          render();
-          showToast('Bloque movido');
-        }
-      });
 
-      const { laidOut, conflicts } = layoutDayEvents(byDay.get(day.id));
-      totalConflicts += conflicts;
+          card.addEventListener('dragend', () => {
+            card.classList.remove('dragging');
+            dragPayload = null;
+            clearDragHighlight();
+          });
 
-      for (const ev of laidOut) {
-        const minLimit = startHour * 60;
-        const maxLimit = endHour * 60;
-        const clampedStart = Math.max(minLimit, ev.startMin);
-        const clampedEnd = Math.min(maxLimit, ev.endMin);
-        if (clampedEnd <= clampedStart) continue;
+          card.addEventListener('click', e => {
+            e.stopPropagation();
+            openSlotModal({
+              courseId: course.id,
+              slotId: slot.id,
+              day: Number(slot.day),
+              blockId: slot.blockId,
+              type: slot.type || 'Cátedra',
+              room: slot.room || '',
+              showPositionPickers: true,
+            });
+          });
 
-        const topPx = ((clampedStart - minLimit) / 60) * HOUR_HEIGHT;
-        const heightPx = Math.max(28, ((clampedEnd - clampedStart) / 60) * HOUR_HEIGHT);
-        const widthPct = 100 / ev.totalCols;
-        const leftPct = ev.col * widthPct;
-
-        const colors = getEventColors(ev.course.color);
-
-        const block = document.createElement('div');
-        block.className = `event-block style-${state.cardStyle}${ev.hasConflict ? ' has-conflict' : ''}`;
-        block.draggable = true;
-        block.style.top = `${topPx + 2}px`;
-        block.style.height = `${heightPx - 4}px`;
-        block.style.left = `calc(${leftPct}% + 3px)`;
-        block.style.width = `calc(${widthPct}% - 6px)`;
-        block.style.setProperty('--ev-color', colors.color);
-        block.style.setProperty('--ev-bg', colors.bg);
-        block.style.setProperty('--ev-border', colors.border);
-        block.style.setProperty('--ev-text', colors.text);
-
-        const parts = [];
-        const hasTime = state.showTime;
-        const hasType = state.showType && ev.slot.type;
-        if (hasTime || hasType) {
-          parts.push(`
-            <div class="event-top-row">
-              ${hasTime ? `<span class="event-time">${escapeHtml(ev.slot.start)} – ${escapeHtml(ev.slot.end)}</span>` : '<span></span>'}
-              ${hasType ? `<span class="event-type-badge">${escapeHtml(ev.slot.type)}</span>` : ''}
-            </div>
-          `);
+          container.appendChild(card);
         }
 
-        parts.push(`<div class="event-title">${escapeHtml(ev.course.name)}</div>`);
-
-        if (state.showRoom && ev.slot.room) {
-          parts.push(`<div class="event-details"><span class="event-chip">Sala ${escapeHtml(ev.slot.room)}</span></div>`);
-        }
-
-        if (state.showProfessor && ev.course.professor) {
-          parts.push(`<div class="event-prof">${escapeHtml(ev.course.professor)}</div>`);
-        }
-
-        parts.push('<div class="resize-handle" title="Arrastra para ajustar la duración"></div>');
-
-        block.innerHTML = parts.join('');
-
-        // Arrastrar bloque existente para reubicarlo
-        block.addEventListener('dragstart', e => {
-          dragPayload = {
-            kind: 'slot',
-            courseId: ev.course.id,
-            slotId: ev.slot.id,
-            durationMin: Math.max(30, ev.endMin - ev.startMin),
-          };
-          e.dataTransfer.effectAllowed = 'move';
-          e.dataTransfer.setData('text/plain', ev.slot.id);
-          block.classList.add('dragging');
-        });
-
-        block.addEventListener('dragend', () => {
-          block.classList.remove('dragging');
-          dragPayload = null;
-          clearDropPreview();
-        });
-
-        // Redimensionar duración desde el borde inferior
-        const resizeHandle = block.querySelector('.resize-handle');
-        resizeHandle.addEventListener('mousedown', e => {
-          e.stopPropagation();
+        // Eventos Drag & Drop sobre la celda
+        td.addEventListener('dragover', e => {
+          if (!dragPayload) return;
           e.preventDefault();
-          startResize(e, ev.course.id, ev.slot.id, ev.startMin, ev.endMin, block);
-        });
+          e.dataTransfer.dropEffect = dragPayload.kind === 'slot' ? 'move' : 'copy';
 
-        // Clic para editar sala / tipo / horario o eliminar el bloque
-        block.addEventListener('click', e => {
-          e.stopPropagation();
-          if (suppressNextBlockClick) {
-            suppressNextBlockClick = false;
-            return;
+          const course = state.courses.find(c => c.id === dragPayload.courseId);
+          if (course) {
+            const colors = getEventColors(course.color);
+            td.style.setProperty('--drop-color', colors.color);
+            td.style.setProperty('--drop-bg', colors.bg);
           }
-          openSlotModal({
-            courseId: ev.course.id,
-            slotId: ev.slot.id,
-            day: Number(ev.slot.day),
-            start: ev.slot.start,
-            end: ev.slot.end,
-            type: ev.slot.type || 'Cátedra',
-            room: ev.slot.room || '',
-          });
+          td.classList.add('drag-over');
         });
 
-        col.appendChild(block);
+        td.addEventListener('dragleave', e => {
+          if (!td.contains(e.relatedTarget)) {
+            td.classList.remove('drag-over');
+            td.style.removeProperty('--drop-color');
+            td.style.removeProperty('--drop-bg');
+          }
+        });
+
+        td.addEventListener('drop', e => {
+          if (!dragPayload) return;
+          e.preventDefault();
+          const payload = { ...dragPayload };
+          dragPayload = null;
+          clearDragHighlight();
+
+          if (payload.kind === 'course') {
+            // Al soltar desde la barra lateral: solo preguntar Sala y Tipo (Cátedra / Lab / Ayudantía)
+            openSlotModal({
+              courseId: payload.courseId,
+              slotId: null,
+              day: day.id,
+              blockId: blk.id,
+              type: 'Cátedra',
+              room: '',
+              showPositionPickers: false,
+            });
+          } else if (payload.kind === 'slot') {
+            const course = state.courses.find(c => c.id === payload.courseId);
+            const slot = course && (course.slots || []).find(s => s.id === payload.slotId);
+            if (!slot) return;
+            slot.day = day.id;
+            slot.blockId = blk.id;
+            saveState();
+            render();
+            showToast(`Movido a ${day.name} · Bloque ${blk.label}`);
+          }
+        });
+
+        td.appendChild(container);
+        tr.appendChild(td);
       }
 
-      grid.appendChild(col);
+      tbody.appendChild(tr);
     }
 
     const badge = document.getElementById('conflictBadge');
-    if (totalConflicts > 0) {
-      badge.hidden = false;
-      document.getElementById('conflictText').textContent =
-        totalConflicts === 1 ? '1 tope de horario' : `${totalConflicts} topes de horario`;
-    } else {
-      badge.hidden = true;
-    }
-  }
-
-  function startResize(startEvent, courseId, slotId, startMin, origEndMin, blockEl) {
-    const startY = startEvent.clientY;
-    const minLimit = Number(state.startHour) * 60;
-    const maxLimit = Number(state.endHour) * 60;
-    let currentEndMin = origEndMin;
-    let moved = false;
-    blockEl.draggable = false;
-
-    const onMove = e => {
-      if (Math.abs(e.clientY - startY) > 3) moved = true;
-      const deltaY = e.clientY - startY;
-      const deltaMin = (deltaY / HOUR_HEIGHT) * 60;
-      currentEndMin = Math.max(startMin + 30, Math.min(maxLimit, snapMinutes(origEndMin + deltaMin, 15)));
-      const clampedStart = Math.max(minLimit, startMin);
-      const newHeight = Math.max(28, ((currentEndMin - clampedStart) / 60) * HOUR_HEIGHT);
-      blockEl.style.height = `${newHeight - 4}px`;
-      const timeEl = blockEl.querySelector('.event-time');
-      if (timeEl) {
-        timeEl.textContent = `${minutesToTime(startMin)} – ${minutesToTime(currentEndMin)}`;
-      }
-    };
-
-    const onUp = () => {
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
-      blockEl.draggable = true;
-      if (moved) {
-        suppressNextBlockClick = true;
-        setTimeout(() => { suppressNextBlockClick = false; }, 0);
-      }
-      if (currentEndMin !== origEndMin) {
-        const course = state.courses.find(c => c.id === courseId);
-        const slot = course && (course.slots || []).find(s => s.id === slotId);
-        if (slot) {
-          slot.end = minutesToTime(currentEndMin);
-          saveState();
-          render();
+    if (badge) {
+      if (totalConflicts > 0) {
+        badge.hidden = false;
+        const textEl = document.getElementById('conflictText');
+        if (textEl) {
+          textEl.textContent = totalConflicts === 1 ? '1 tope de horario' : `${totalConflicts} topes de horario`;
         }
+      } else {
+        badge.hidden = true;
       }
-    };
-
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
+    }
   }
 
   function renderLegend() {
     const legend = document.getElementById('scheduleLegend');
+    if (!legend) return;
     legend.innerHTML = '';
 
     const usedCourses = state.courses.filter(c => c.slots && c.slots.length > 0);
@@ -661,16 +464,15 @@
   }
 
   function syncControls() {
-    document.getElementById('scheduleTitleInput').value = state.title;
-    document.getElementById('scheduleSubtitleInput').value = state.subtitle;
-    document.getElementById('showSaturday').checked = state.showSaturday;
-    document.getElementById('showSunday').checked = state.showSunday;
-    document.getElementById('startHourSelect').value = String(state.startHour);
-    document.getElementById('endHourSelect').value = String(state.endHour);
-    document.getElementById('optShowTime').checked = state.showTime;
-    document.getElementById('optShowType').checked = state.showType;
-    document.getElementById('optShowRoom').checked = state.showRoom;
-    document.getElementById('optShowProfessor').checked = state.showProfessor;
+    const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+    const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = val; };
+
+    setVal('scheduleTitleInput', state.title);
+    setVal('scheduleSubtitleInput', state.subtitle);
+    setChk('showSaturday', state.showSaturday);
+    setChk('optShowType', state.showType);
+    setChk('optShowRoom', state.showRoom);
+    setChk('optShowProfessor', state.showProfessor);
 
     document.querySelectorAll('#themeSegmented button').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.theme === state.theme);
@@ -685,6 +487,7 @@
      =========================== */
   function initColorSwatches() {
     const container = document.getElementById('colorSwatches');
+    if (!container) return;
     container.innerHTML = '';
     for (const color of PALETTE) {
       const btn = document.createElement('button');
@@ -700,7 +503,8 @@
 
   function setSelectedColor(color) {
     selectedColor = color;
-    document.getElementById('courseCustomColor').value = color;
+    const customInput = document.getElementById('courseCustomColor');
+    if (customInput) customInput.value = color;
     document.querySelectorAll('#colorSwatches .swatch').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.color.toLowerCase() === color.toLowerCase());
     });
@@ -708,10 +512,11 @@
 
   function openCourseModal(courseId = null) {
     const modal = document.getElementById('courseModal');
+    if (!modal) return;
     const formError = document.getElementById('formError');
     const deleteBtn = document.getElementById('deleteCourseBtn');
 
-    formError.hidden = true;
+    if (formError) formError.hidden = true;
 
     if (courseId) {
       const course = state.courses.find(c => c.id === courseId);
@@ -721,22 +526,26 @@
       document.getElementById('courseName').value = course.name;
       document.getElementById('courseProfessor').value = course.professor || '';
       setSelectedColor(course.color || PALETTE[0]);
-      deleteBtn.hidden = false;
+      if (deleteBtn) deleteBtn.hidden = false;
     } else {
       document.getElementById('modalTitle').textContent = 'Nueva asignatura';
       document.getElementById('courseId').value = '';
       document.getElementById('courseName').value = '';
       document.getElementById('courseProfessor').value = '';
       setSelectedColor(PALETTE[state.courses.length % PALETTE.length]);
-      deleteBtn.hidden = true;
+      if (deleteBtn) deleteBtn.hidden = true;
     }
 
     modal.hidden = false;
-    setTimeout(() => document.getElementById('courseName').focus(), 40);
+    setTimeout(() => {
+      const nameInput = document.getElementById('courseName');
+      if (nameInput) nameInput.focus();
+    }, 40);
   }
 
   function closeCourseModal() {
-    document.getElementById('courseModal').hidden = true;
+    const modal = document.getElementById('courseModal');
+    if (modal) modal.hidden = true;
   }
 
   function handleSaveCourse(e) {
@@ -747,8 +556,10 @@
     const professor = document.getElementById('courseProfessor').value.trim();
 
     if (!name) {
-      formError.textContent = 'Por favor ingresa el nombre de la asignatura.';
-      formError.hidden = false;
+      if (formError) {
+        formError.textContent = 'Por favor ingresa el nombre de la asignatura.';
+        formError.hidden = false;
+      }
       return;
     }
 
@@ -768,7 +579,7 @@
         color: selectedColor,
         slots: [],
       });
-      showToast('Asignatura creada. Arrástrala al horario');
+      showToast('Asignatura creada. Arrástrala a un bloque');
     }
 
     saveState();
@@ -787,7 +598,7 @@
   }
 
   /* ===========================
-     Modal 2: Bloque (tipo + sala)
+     Modal 2: Bloque (solo Sala y Tipo al soltar)
      =========================== */
   function setSelectedSlotType(type) {
     selectedSlotType = type;
@@ -796,67 +607,61 @@
     });
   }
 
-  function openSlotModal({ courseId, slotId, day, start, end, type, room }) {
+  function openSlotModal({ courseId, slotId, day, blockId, type, room, showPositionPickers }) {
     const course = state.courses.find(c => c.id === courseId);
-    if (!course) return;
+    const modal = document.getElementById('slotModal');
+    if (!course || !modal) return;
 
-    document.getElementById('slotFormError').hidden = true;
+    const dayObj = DAYS.find(d => d.id === Number(day)) || DAYS[0];
+    const blkObj = BLOCKS.find(b => b.id === blockId) || BLOCKS[0];
+
     document.getElementById('slotCourseDot').style.background = course.color;
-    document.getElementById('slotModalTitle').textContent = slotId ? 'Editar bloque' : 'Ubicar en horario';
+    document.getElementById('slotModalTitle').textContent = slotId ? 'Editar bloque' : 'Detalles del bloque';
     document.getElementById('slotCourseName').textContent = course.name;
+    document.getElementById('slotContextPill').textContent = `${dayObj.name} · Bloque ${blkObj.label} (${blkObj.time})`;
     document.getElementById('slotCourseId').value = course.id;
     document.getElementById('slotId').value = slotId || '';
     document.getElementById('slotRoomInput').value = room || '';
-    document.getElementById('slotDaySelect').value = String(day);
-    document.getElementById('slotStartInput').value = start;
-    document.getElementById('slotEndInput').value = end;
+    document.getElementById('slotDaySelect').value = String(dayObj.id);
+    document.getElementById('slotBlockSelect').value = blkObj.id;
     setSelectedSlotType(type || 'Cátedra');
 
+    document.getElementById('slotPositionRow').hidden = !showPositionPickers;
+    document.getElementById('slotContextPill').hidden = Boolean(showPositionPickers);
     document.getElementById('deleteSlotBtn').hidden = !slotId;
-    document.getElementById('saveSlotBtn').textContent = slotId ? 'Guardar cambios' : 'Agregar bloque';
+    document.getElementById('saveSlotBtn').textContent = slotId ? 'Guardar cambios' : 'Agregar';
 
-    document.getElementById('slotModal').hidden = false;
-    setTimeout(() => document.getElementById('slotRoomInput').focus(), 40);
+    modal.hidden = false;
+    setTimeout(() => {
+      const roomInput = document.getElementById('slotRoomInput');
+      if (roomInput) roomInput.focus();
+    }, 40);
   }
 
   function closeSlotModal() {
-    document.getElementById('slotModal').hidden = true;
+    const modal = document.getElementById('slotModal');
+    if (modal) modal.hidden = true;
   }
 
   function handleSaveSlot(e) {
     e.preventDefault();
-    const errEl = document.getElementById('slotFormError');
     const courseId = document.getElementById('slotCourseId').value;
     const slotId = document.getElementById('slotId').value;
     const day = Number(document.getElementById('slotDaySelect').value);
-    const start = document.getElementById('slotStartInput').value;
-    const end = document.getElementById('slotEndInput').value;
+    const blockId = document.getElementById('slotBlockSelect').value;
     const room = document.getElementById('slotRoomInput').value.trim();
-
-    if (!start || !end || toMinutes(end) <= toMinutes(start)) {
-      errEl.textContent = 'La hora de término debe ser posterior a la hora de inicio.';
-      errEl.hidden = false;
-      return;
-    }
 
     const course = state.courses.find(c => c.id === courseId);
     if (!course) return;
     if (!Array.isArray(course.slots)) course.slots = [];
 
     if (day === 6) state.showSaturday = true;
-    if (day === 7) state.showSunday = true;
-
-    const sh = Math.floor(toMinutes(start) / 60);
-    const eh = Math.ceil(toMinutes(end) / 60);
-    if (sh < state.startHour) state.startHour = Math.max(6, sh);
-    if (eh > state.endHour) state.endHour = Math.min(23, eh);
 
     if (slotId) {
       const existing = course.slots.find(s => s.id === slotId);
       if (existing) {
         existing.day = day;
-        existing.start = start;
-        existing.end = end;
+        existing.blockId = blockId;
         existing.type = selectedSlotType;
         existing.room = room;
       }
@@ -865,8 +670,7 @@
       course.slots.push({
         id: uid('s'),
         day,
-        start,
-        end,
+        blockId,
         type: selectedSlotType,
         room,
       });
@@ -947,25 +751,26 @@
       try {
         const parsed = JSON.parse(String(reader.result));
         if (!Array.isArray(parsed.courses)) throw new Error('Formato inválido');
-        // Asegurar IDs en bloques importados
+        const validBlockIds = new Set(BLOCKS.map(b => b.id));
         const normalizedCourses = parsed.courses.map(c => ({
           id: c.id || uid('c'),
           name: c.name || 'Asignatura',
           professor: c.professor || '',
           color: c.color || PALETTE[0],
           slots: Array.isArray(c.slots)
-            ? c.slots.map(s => ({
-                id: s.id || uid('s'),
-                day: Number(s.day) || 1,
-                start: s.start || '08:30',
-                end: s.end || '10:00',
-                type: s.type || 'Cátedra',
-                room: s.room || '',
-              }))
+            ? c.slots
+                .filter(s => validBlockIds.has(s.blockId))
+                .map(s => ({
+                  id: s.id || uid('s'),
+                  day: Number(s.day) || 1,
+                  blockId: s.blockId,
+                  type: s.type || 'Cátedra',
+                  room: s.room || '',
+                }))
             : [],
         }));
         state = {
-          ...structuredClone(DEFAULT_STATE),
+          ...cloneDefault(),
           ...parsed,
           courses: normalizedCourses,
         };
@@ -983,25 +788,29 @@
      Inicialización
      =========================== */
   function populateSelects() {
-    const startSel = document.getElementById('startHourSelect');
-    const endSel = document.getElementById('endHourSelect');
-    startSel.innerHTML = '';
-    endSel.innerHTML = '';
-    for (let h = 6; h <= 22; h++) {
-      startSel.add(new Option(`${pad(h)}:00`, String(h)));
-    }
-    for (let h = 8; h <= 23; h++) {
-      endSel.add(new Option(`${pad(h)}:00`, String(h)));
+    const daySel = document.getElementById('slotDaySelect');
+    if (daySel) {
+      daySel.innerHTML = '';
+      for (const d of DAYS) {
+        daySel.add(new Option(d.name, String(d.id)));
+      }
     }
 
-    const daySel = document.getElementById('slotDaySelect');
-    daySel.innerHTML = '';
-    for (const d of DAYS) {
-      daySel.add(new Option(d.name, String(d.id)));
+    const blkSel = document.getElementById('slotBlockSelect');
+    if (blkSel) {
+      blkSel.innerHTML = '';
+      for (const b of BLOCKS) {
+        blkSel.add(new Option(`Bloque ${b.label} (${b.time})`, b.id));
+      }
     }
   }
 
   function bindEvents() {
+    const on = (id, ev, fn) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener(ev, fn);
+    };
+
     // Tabs sidebar
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -1012,7 +821,8 @@
         document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
         btn.classList.add('active');
         btn.setAttribute('aria-selected', 'true');
-        document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+        const panel = document.getElementById(`tab-${btn.dataset.tab}`);
+        if (panel) panel.classList.add('active');
       });
     });
 
@@ -1020,55 +830,55 @@
     const sidebar = document.getElementById('sidebar');
     const backdrop = document.getElementById('sidebarBackdrop');
     const closeSidebar = () => {
-      sidebar.classList.remove('open');
-      backdrop.classList.remove('open');
+      if (sidebar) sidebar.classList.remove('open');
+      if (backdrop) backdrop.classList.remove('open');
     };
-    document.getElementById('openSidebarBtn').addEventListener('click', () => {
-      sidebar.classList.add('open');
-      backdrop.classList.add('open');
+    on('openSidebarBtn', 'click', () => {
+      if (sidebar) sidebar.classList.add('open');
+      if (backdrop) backdrop.classList.add('open');
     });
-    document.getElementById('closeSidebarBtn').addEventListener('click', closeSidebar);
-    backdrop.addEventListener('click', closeSidebar);
+    on('closeSidebarBtn', 'click', closeSidebar);
+    on('sidebarBackdrop', 'click', closeSidebar);
 
     // Modal de asignatura
-    document.getElementById('addCourseBtn').addEventListener('click', () => openCourseModal());
-    document.getElementById('closeModalBtn').addEventListener('click', closeCourseModal);
-    document.getElementById('cancelModalBtn').addEventListener('click', closeCourseModal);
-    document.getElementById('courseModal').addEventListener('click', e => {
+    on('addCourseBtn', 'click', () => openCourseModal());
+    on('closeModalBtn', 'click', closeCourseModal);
+    on('cancelModalBtn', 'click', closeCourseModal);
+    on('courseModal', 'click', e => {
       if (e.target.id === 'courseModal') closeCourseModal();
     });
-    document.getElementById('courseCustomColor').addEventListener('input', e => {
-      setSelectedColor(e.target.value);
-    });
-    document.getElementById('courseForm').addEventListener('submit', handleSaveCourse);
-    document.getElementById('deleteCourseBtn').addEventListener('click', handleDeleteCourse);
+    on('courseCustomColor', 'input', e => setSelectedColor(e.target.value));
+    on('courseForm', 'submit', handleSaveCourse);
+    on('deleteCourseBtn', 'click', handleDeleteCourse);
 
     // Modal de bloque
-    document.getElementById('closeSlotModalBtn').addEventListener('click', closeSlotModal);
-    document.getElementById('cancelSlotModalBtn').addEventListener('click', closeSlotModal);
-    document.getElementById('slotModal').addEventListener('click', e => {
+    on('closeSlotModalBtn', 'click', closeSlotModal);
+    on('cancelSlotModalBtn', 'click', closeSlotModal);
+    on('slotModal', 'click', e => {
       if (e.target.id === 'slotModal') closeSlotModal();
     });
     document.querySelectorAll('#slotTypeSegmented button').forEach(btn => {
       btn.addEventListener('click', () => setSelectedSlotType(btn.dataset.type));
     });
-    document.getElementById('slotForm').addEventListener('submit', handleSaveSlot);
-    document.getElementById('deleteSlotBtn').addEventListener('click', handleDeleteSlot);
+    on('slotForm', 'submit', handleSaveSlot);
+    on('deleteSlotBtn', 'click', handleDeleteSlot);
 
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape') {
-        if (!document.getElementById('slotModal').hidden) closeSlotModal();
-        else if (!document.getElementById('courseModal').hidden) closeCourseModal();
+        const slotModal = document.getElementById('slotModal');
+        const courseModal = document.getElementById('courseModal');
+        if (slotModal && !slotModal.hidden) closeSlotModal();
+        else if (courseModal && !courseModal.hidden) closeCourseModal();
       }
     });
 
     // Personalización
-    document.getElementById('scheduleTitleInput').addEventListener('input', e => {
+    on('scheduleTitleInput', 'input', e => {
       state.title = e.target.value;
       saveState();
       render();
     });
-    document.getElementById('scheduleSubtitleInput').addEventListener('input', e => {
+    on('scheduleSubtitleInput', 'input', e => {
       state.subtitle = e.target.value;
       saveState();
       render();
@@ -1092,36 +902,20 @@
 
     const toggleMap = {
       showSaturday: 'showSaturday',
-      showSunday: 'showSunday',
-      optShowTime: 'showTime',
       optShowType: 'showType',
       optShowRoom: 'showRoom',
       optShowProfessor: 'showProfessor',
     };
     for (const [elId, key] of Object.entries(toggleMap)) {
-      document.getElementById(elId).addEventListener('change', e => {
+      on(elId, 'change', e => {
         state[key] = e.target.checked;
         saveState();
         render();
       });
     }
 
-    document.getElementById('startHourSelect').addEventListener('change', e => {
-      const val = Number(e.target.value);
-      state.startHour = Math.min(val, state.endHour - 1);
-      saveState();
-      render();
-    });
-
-    document.getElementById('endHourSelect').addEventListener('change', e => {
-      const val = Number(e.target.value);
-      state.endHour = Math.max(val, state.startHour + 1);
-      saveState();
-      render();
-    });
-
     // Datos
-    document.getElementById('clearAllBtn').addEventListener('click', () => {
+    on('clearAllBtn', 'click', () => {
       if (!state.courses.length) return;
       if (confirm('¿Seguro que deseas borrar todas las asignaturas y bloques del horario?')) {
         state.courses = [];
@@ -1131,14 +925,14 @@
       }
     });
 
-    document.getElementById('exportJsonBtn').addEventListener('click', exportJson);
-    document.getElementById('importJsonInput').addEventListener('change', e => {
+    on('exportJsonBtn', 'click', exportJson);
+    on('importJsonInput', 'change', e => {
       importJson(e.target.files[0]);
       e.target.value = '';
     });
 
-    document.getElementById('exportPngBtn').addEventListener('click', exportPng);
-    document.getElementById('printBtn').addEventListener('click', () => window.print());
+    on('exportPngBtn', 'click', exportPng);
+    on('printBtn', 'click', () => window.print());
   }
 
   populateSelects();

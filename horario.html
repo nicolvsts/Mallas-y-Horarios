@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=3" />
 </head>
 <body>
   <div class="app-shell">
@@ -36,7 +36,7 @@
       </div>
 
       <div class="sidebar-actions">
-        <button class="btn btn-primary btn-block" id="addCourseBtn">
+        <button type="button" class="btn btn-primary btn-block" id="addCourseBtn">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           Nueva asignatura
         </button>
@@ -44,13 +44,13 @@
 
       <!-- Pestañas del sidebar -->
       <div class="sidebar-tabs" role="tablist">
-        <button class="tab-btn active" data-tab="courses" role="tab" aria-selected="true">Asignaturas</button>
-        <button class="tab-btn" data-tab="customize" role="tab" aria-selected="false">Diseño</button>
+        <button type="button" class="tab-btn active" data-tab="courses" role="tab" aria-selected="true">Asignaturas</button>
+        <button type="button" class="tab-btn" data-tab="customize" role="tab" aria-selected="false">Diseño</button>
       </div>
 
       <!-- Lista de asignaturas arrastrables -->
       <div class="sidebar-content tab-panel active" id="tab-courses">
-        <p class="drag-hint" id="dragHint" hidden>Arrastra una asignatura al horario para agregar un bloque.</p>
+        <p class="drag-hint" id="dragHint" hidden>Arrastra una asignatura a cualquier bloque del horario.</p>
         <div class="course-list" id="courseList"></div>
         <div class="empty-courses" id="emptyCourses">
           <p>Aún no tienes asignaturas.</p>
@@ -67,7 +67,7 @@
 
         <div class="control-group">
           <label for="scheduleSubtitleInput">Subtítulo (opcional)</label>
-          <input type="text" id="scheduleSubtitleInput" class="input" placeholder="Ej: Ingeniería Civil · Campus Central" maxlength="80" />
+          <input type="text" id="scheduleSubtitleInput" class="input" placeholder="Ej: Ingeniería Civil · Casa Central" maxlength="80" />
         </div>
 
         <div class="control-group">
@@ -89,32 +89,18 @@
         </div>
 
         <div class="control-group">
-          <label>Días visibles</label>
+          <label>Días adicionales</label>
           <div class="checkbox-row">
             <label class="switch-label">
               <input type="checkbox" id="showSaturday" />
               <span>Incluir Sábado</span>
             </label>
-            <label class="switch-label">
-              <input type="checkbox" id="showSunday" />
-              <span>Incluir Domingo</span>
-            </label>
-          </div>
-        </div>
-
-        <div class="control-group">
-          <label>Rango horario</label>
-          <div class="range-row">
-            <select id="startHourSelect" class="input"></select>
-            <span class="range-sep">a</span>
-            <select id="endHourSelect" class="input"></select>
           </div>
         </div>
 
         <div class="control-group">
           <label>Mostrar en cada bloque</label>
           <div class="checkbox-row">
-            <label class="switch-label"><input type="checkbox" id="optShowTime" checked /><span>Horario</span></label>
             <label class="switch-label"><input type="checkbox" id="optShowType" checked /><span>Tipo (Cátedra / Lab / Ayudantía)</span></label>
             <label class="switch-label"><input type="checkbox" id="optShowRoom" checked /><span>Sala</span></label>
             <label class="switch-label"><input type="checkbox" id="optShowProfessor" checked /><span>Profesor</span></label>
@@ -148,7 +134,7 @@
     <main class="main-area">
       <header class="topbar">
         <div class="topbar-left">
-          <button class="icon-btn mobile-menu" id="openSidebarBtn" title="Abrir menú" aria-label="Abrir menú">
+          <button type="button" class="icon-btn mobile-menu" id="openSidebarBtn" title="Abrir menú" aria-label="Abrir menú">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
           </button>
           <a href="index.html" class="btn btn-secondary btn-sm" style="text-decoration:none;" title="Volver al inicio">
@@ -162,11 +148,11 @@
         </div>
 
         <div class="topbar-right">
-          <button class="btn btn-secondary btn-sm" id="printBtn" title="Imprimir o guardar como PDF">
+          <button type="button" class="btn btn-secondary btn-sm" id="printBtn" title="Imprimir o guardar como PDF">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
             <span class="hide-xs">PDF / Imprimir</span>
           </button>
-          <button class="btn btn-primary btn-sm" id="exportPngBtn" title="Descargar imagen PNG">
+          <button type="button" class="btn btn-primary btn-sm" id="exportPngBtn" title="Descargar imagen PNG">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             <span>Descargar PNG</span>
           </button>
@@ -185,7 +171,10 @@
           </div>
 
           <div class="schedule-scroll">
-            <div class="schedule-grid" id="scheduleGrid"></div>
+            <table class="schedule-table" id="scheduleTable" aria-label="Horario semanal por bloques">
+              <thead id="scheduleHead"></thead>
+              <tbody id="scheduleBody"></tbody>
+            </table>
           </div>
 
           <div class="schedule-legend" id="scheduleLegend"></div>
@@ -194,7 +183,7 @@
     </main>
   </div>
 
-  <!-- Modal 1: Crear / editar asignatura (solo nombre, profesor y color) -->
+  <!-- Modal 1: Crear / editar asignatura (nombre, profesor y color) -->
   <div class="modal-overlay" id="courseModal" hidden aria-modal="true" role="dialog" aria-labelledby="modalTitle">
     <div class="modal modal-sm">
       <div class="modal-header">
@@ -238,14 +227,14 @@
     </div>
   </div>
 
-  <!-- Modal 2: Al soltar asignatura en un bloque (o editar un bloque) -->
+  <!-- Modal 2: Al soltar asignatura en un bloque (o editar bloque) -->
   <div class="modal-overlay" id="slotModal" hidden aria-modal="true" role="dialog" aria-labelledby="slotModalTitle">
     <div class="modal modal-sm">
       <div class="modal-header">
         <div class="slot-modal-heading">
           <span class="course-dot" id="slotCourseDot"></span>
           <div>
-            <h3 id="slotModalTitle">Agregar bloque</h3>
+            <h3 id="slotModalTitle">Ubicar en bloque</h3>
             <span class="slot-modal-sub" id="slotCourseName"></span>
           </div>
         </div>
@@ -257,6 +246,8 @@
       <form id="slotForm" class="modal-body">
         <input type="hidden" id="slotCourseId" />
         <input type="hidden" id="slotId" />
+
+        <div class="slot-context-pill" id="slotContextPill"></div>
 
         <div class="control-group">
           <label>Tipo de clase *</label>
@@ -272,28 +263,22 @@
           <input type="text" id="slotRoomInput" class="input" placeholder="Ej: B-204 o Lab-3" maxlength="30" />
         </div>
 
-        <div class="slot-time-summary">
+        <div class="slot-position-row" id="slotPositionRow">
           <div class="control-group">
             <label for="slotDaySelect">Día</label>
             <select id="slotDaySelect" class="input"></select>
           </div>
           <div class="control-group">
-            <label for="slotStartInput">Inicio</label>
-            <input type="time" id="slotStartInput" class="input" required />
-          </div>
-          <div class="control-group">
-            <label for="slotEndInput">Término</label>
-            <input type="time" id="slotEndInput" class="input" required />
+            <label for="slotBlockSelect">Bloque</label>
+            <select id="slotBlockSelect" class="input"></select>
           </div>
         </div>
-
-        <p class="form-error" id="slotFormError" hidden></p>
 
         <div class="modal-footer">
           <button type="button" class="btn btn-danger-ghost" id="deleteSlotBtn" hidden>Eliminar bloque</button>
           <div class="modal-footer-right">
             <button type="button" class="btn btn-secondary" id="cancelSlotModalBtn">Cancelar</button>
-            <button type="submit" class="btn btn-primary" id="saveSlotBtn">Guardar bloque</button>
+            <button type="submit" class="btn btn-primary" id="saveSlotBtn">Agregar</button>
           </div>
         </div>
       </form>
@@ -305,6 +290,6 @@
 
   <!-- Librería para exportar a PNG (opcional, con CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="app.js?v=3" defer></script>
 </body>
 </html>
