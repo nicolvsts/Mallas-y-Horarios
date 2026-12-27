@@ -411,15 +411,16 @@ a.nav-drawer-item,
   animation: unlockPulse 0.55s ease-out;
 }
 
-/* Estado 3: APROBADO */
+/* Estado 3: APROBADO (tachado diagonal rojo de esquina inferior izquierda a superior derecha) */
 .course-card.state-approved {
-  border-color: #16a34a;
-  box-shadow: 0 2px 6px rgba(22, 163, 74, 0.2);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
 }
 
-.course-card.state-approved > * {
-  opacity: 0.8;
-  filter: saturate(0.88);
+.course-card.state-approved > .card-head,
+.course-card.state-approved > .card-body,
+.course-card.state-approved > .card-foot {
+  opacity: 0.78;
+  filter: saturate(0.82);
 }
 
 .course-card.state-approved:hover {
@@ -427,23 +428,44 @@ a.nav-drawer-item,
 }
 
 .course-card.state-approved .card-head {
-  background: var(--header-approved);
+  background: var(--header-unlocked);
 }
 
 .course-card.state-approved .card-foot {
-  background: #3d6b53;
+  background: var(--footer-bar-unlocked);
 }
 
-.course-card.state-approved .card-name {
-  text-decoration: line-through;
-  text-decoration-thickness: 1.5px;
-  text-decoration-color: rgba(255, 255, 255, 0.85);
+.approved-slash {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.approved-slash .slash-shadow {
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 7px;
+  stroke-linecap: butt;
+}
+
+.approved-slash .slash-line {
+  stroke: #dc2626;
+  stroke-width: 4.5px;
+  stroke-linecap: butt;
 }
 
 /* Resaltado por filtro de dictado (Par / Impar) */
-.course-card.filter-dimmed > * {
+.course-card.filter-dimmed > .card-head,
+.course-card.filter-dimmed > .card-body,
+.course-card.filter-dimmed > .card-foot {
   opacity: 0.14 !important;
   filter: grayscale(0.75) !important;
+}
+
+.course-card.filter-dimmed > .approved-slash {
+  opacity: 0.25 !important;
 }
 
 /* Resaltado por hover de relaciones: solo borde naranjo/celeste, sin iluminar bloques opacos */
@@ -506,6 +528,8 @@ a.nav-drawer-item,
 }
 
 .card-info-btn {
+  position: relative;
+  z-index: 5;
   width: 16px;
   height: 16px;
   border-radius: 50%;
@@ -708,7 +732,16 @@ a.nav-drawer-item,
 }
 
 .swatch-approved {
-  background: #1f7a4c;
+  background:
+    linear-gradient(
+      to bottom right,
+      transparent calc(50% - 1.5px),
+      #dc2626 calc(50% - 1.5px),
+      #dc2626 calc(50% + 1.5px),
+      transparent calc(50% + 1.5px)
+    ),
+    #3584cc;
+  opacity: 0.85;
 }
 
 .stats-panel {

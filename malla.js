@@ -359,7 +359,6 @@
         <div class="card-head">
           <span class="card-sigla">${escapeHtml(course.sigla)}</span>
           <span class="card-head-right">
-            ${approved ? '<span class="card-check" title="Aprobado">✓</span>' : ''}
             <span class="card-num">${course.num}</span>
             <button type="button" class="card-info-btn" title="Ver programa y requisitos" aria-label="Información de ${escapeHtml(course.name)}">i</button>
           </span>
@@ -372,6 +371,7 @@
           <div class="prereq-dots">${prereqHtmlParts.join('')}</div>
           <span class="credit-box" title="${state.creditSystem === 'usm' ? 'Créditos UTFSM' : 'Créditos SCT'}">${creditsVal}</span>
         </div>
+        ${approved ? '<svg class="approved-slash" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="100" x2="100" y2="0" class="slash-shadow" vector-effect="non-scaling-stroke" /><line x1="0" y1="100" x2="100" y2="0" class="slash-line" vector-effect="non-scaling-stroke" /></svg>' : ''}
       `;
 
       card.querySelector('.card-info-btn').addEventListener('click', e => {
