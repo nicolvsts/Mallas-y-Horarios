@@ -2,6 +2,7 @@
   'use strict';
 
   const STORAGE_KEY = 'horario-uni-state-v3';
+  const BLOCK_HEIGHT = 78;
 
   const DAYS = [
     { id: 1, name: 'Lunes' },
@@ -22,6 +23,8 @@
     { id: '13-14', label: '13-14', time: '17:30 - 18:40' },
     { id: '15-16', label: '15-16', time: '18:50 - 20:00' },
   ];
+
+  const BLOCK_INDEX = new Map(BLOCKS.map((b, i) => [b.id, i]));
 
   const PALETTE = [
     '#4f46e5', // Índigo
@@ -53,8 +56,9 @@
   let selectedSlotType = 'Cátedra';
   let toastTimer = null;
 
-  // Estado temporal de drag & drop
+  // Estado temporal de drag & drop y redimensionado
   let dragPayload = null; // { kind: 'course', courseId } | { kind: 'slot', courseId, slotId }
+  let suppressNextBlockClick = false;
 
   /* ===========================
      Utilidades
@@ -139,12 +143,84 @@
     return DAYS.filter(d => (d.id === 6 ? state.showSaturday : true));
   }
 
+  function getClampedSpan(startIdx, rawSpan) {
+    const span = Math.max(1, Number(rawSpan) || 1);
+    return Math.min(span, BLOCKS.length - startIdx);
+  }
+
+  function getBlockRangeLabel(startIdx, span) {
+    const first = BLOCKS[startIdx];
+    const last = BLOCKS[Math.min(BLOCKS.length - 1, startIdx + span - 1)];
+    if (!first || !last) return '';
+    return span === 1 ? `Bloque ${first.label}` : `Bloques ${first.label} a ${last.label}`;
+  }
+
   function clearDragHighlight() {
-    document.querySelectorAll('.slot-cell.drag-over').forEach(td => {
-      td.classList.remove('drag-over');
-      td.style.removeProperty('--drop-color');
-      td.style.removeProperty('--drop-bg');
+    document.querySelectorAll('.slot-cell.drag-over, .slot-cell.resize-target').forEach(el => {
+      el.classList.remove('drag-over', 'resize-target');
+      el.style.removeProperty('--drop-color');
+      el.style.removeProperty('--drop-bg');
     });
+  }
+
+  /* ===========================
+     Cálculo de solapamientos por día (soporta bloques extendidos)
+     =========================== */
+  function layoutDayEvents(events) {
+    if (!events.length) return { laidOut: [], conflicts: 0 };
+
+    const sorted = [...events].sort((a, b) => a.startIdx - b.startIdx || b.endIdx - a.endIdx);
+    const groups = [];
+    let currentGroup = [];
+    let groupEnd = -1;
+
+    for (const ev of sorted) {
+      if (!currentGroup.length || ev.startIdx < groupEnd) {
+        currentGroup.push(ev);
+        groupEnd = Math.max(groupEnd, ev.endIdx);
+      } else {
+        groups.push(currentGroup);
+        currentGroup = [ev];
+        groupEnd = ev.endIdx;
+      }
+    }
+    if (currentGroup.length) groups.push(currentGroup);
+
+    let conflicts = 0;
+    const laidOut = [];
+
+    for (const group of groups) {
+      const cols = [];
+      for (const ev of group) {
+        let placed = false;
+        for (let i = 0; i < cols.length; i++) {
+          if (cols[i] <= ev.startIdx) {
+            cols[i] = ev.endIdx;
+            ev._col = i;
+            placed = true;
+            break;
+          }
+        }
+        if (!placed) {
+          ev._col = cols.length;
+          cols.push(ev.endIdx);
+        }
+      }
+      const totalCols = cols.length;
+      const hasConflict = totalCols > 1;
+      if (hasConflict) conflicts += group.length - 1;
+
+      for (const ev of group) {
+        laidOut.push({
+          ...ev,
+          col: ev._col,
+          totalCols,
+          hasConflict,
+        });
+      }
+    }
+
+    return { laidOut, conflicts };
   }
 
   /* ===========================
@@ -163,7 +239,10 @@
     }
 
     const totalCourses = state.courses.length;
-    const totalBlocks = state.courses.reduce((acc, c) => acc + (c.slots ? c.slots.length : 0), 0);
+    const totalBlocks = state.courses.reduce(
+      (acc, c) => acc + (c.slots || []).reduce((sAcc, s) => sAcc + (Number(s.span) || 1), 0),
+      0
+    );
     const statsEl = document.getElementById('summaryStats');
     if (statsEl) {
       statsEl.textContent = `${totalCourses} ${totalCourses === 1 ? 'asignatura' : 'asignaturas'} · ${totalBlocks} ${totalBlocks === 1 ? 'bloque' : 'bloques'}`;
@@ -174,7 +253,7 @@
     }
 
     renderCourseList();
-    renderTable();
+    renderBoard();
     renderLegend();
     syncControls();
   }
@@ -195,7 +274,7 @@
     if (dragHint) dragHint.hidden = false;
 
     for (const course of state.courses) {
-      const slotCount = course.slots ? course.slots.length : 0;
+      const slotCount = (course.slots || []).reduce((acc, s) => acc + (Number(s.span) || 1), 0);
       const item = document.createElement('div');
       item.className = 'course-item';
       item.draggable = true;
@@ -245,6 +324,7 @@
           slotId: null,
           day: 1,
           blockId: BLOCKS[0].id,
+          span: 1,
           type: 'Cátedra',
           room: '',
           showPositionPickers: true,
@@ -260,119 +340,95 @@
     }
   }
 
-  function renderTable() {
-    const thead = document.getElementById('scheduleHead');
-    const tbody = document.getElementById('scheduleBody');
-    if (!thead || !tbody) return;
+  function renderBoard() {
+    const board = document.getElementById('scheduleBoard');
+    if (!board) return;
 
     const visibleDays = getVisibleDays();
+    board.innerHTML = '';
+    board.style.setProperty('--block-height', `${BLOCK_HEIGHT}px`);
+    board.style.gridTemplateColumns = `118px 76px repeat(${visibleDays.length}, minmax(0, 1fr))`;
 
-    // Encabezado fijo: Hora | Bloques | Lunes | Martes | Miércoles | Jueves | Viernes (+ Sábado opc.)
-    thead.innerHTML = '';
-    const headRow = document.createElement('tr');
-    headRow.innerHTML = `
-      <th class="col-hora">Hora</th>
-      <th class="col-bloques">Bloques</th>
-      ${visibleDays.map(d => `<th>${escapeHtml(d.name)}</th>`).join('')}
-    `;
-    thead.appendChild(headRow);
+    // Fila 1: encabezados fijos
+    const thHora = document.createElement('div');
+    thHora.className = 'board-th';
+    thHora.textContent = 'Hora';
+    board.appendChild(thHora);
 
-    // Indexar eventos por clave `${dayId}::${blockId}`
-    const cellMap = new Map();
+    const thBloques = document.createElement('div');
+    thBloques.className = 'board-th';
+    thBloques.textContent = 'Bloques';
+    board.appendChild(thBloques);
+
+    for (const day of visibleDays) {
+      const thDay = document.createElement('div');
+      thDay.className = 'board-th';
+      thDay.textContent = day.name;
+      board.appendChild(thDay);
+    }
+
+    // Columna fija de Horas
+    const horaCol = document.createElement('div');
+    horaCol.className = 'fixed-col';
+    for (const blk of BLOCKS) {
+      const cell = document.createElement('div');
+      cell.className = `cell-hora${blk.afterLunch ? ' after-lunch' : ''}`;
+      cell.textContent = blk.time;
+      horaCol.appendChild(cell);
+    }
+    board.appendChild(horaCol);
+
+    // Columna fija de Bloques
+    const bloqueCol = document.createElement('div');
+    bloqueCol.className = 'fixed-col';
+    for (const blk of BLOCKS) {
+      const cell = document.createElement('div');
+      cell.className = `cell-bloque${blk.afterLunch ? ' after-lunch' : ''}`;
+      cell.textContent = blk.label;
+      bloqueCol.appendChild(cell);
+    }
+    board.appendChild(bloqueCol);
+
+    // Agrupar bloques por día
+    const byDay = new Map();
+    for (const day of visibleDays) byDay.set(day.id, []);
+
     for (const course of state.courses) {
       for (const slot of course.slots || []) {
-        const key = `${slot.day}::${slot.blockId}`;
-        if (!cellMap.has(key)) cellMap.set(key, []);
-        cellMap.get(key).push({ course, slot });
+        const dayId = Number(slot.day);
+        if (!byDay.has(dayId)) continue;
+        const startIdx = BLOCK_INDEX.get(slot.blockId);
+        if (startIdx == null) continue;
+        const span = getClampedSpan(startIdx, slot.span);
+        byDay.get(dayId).push({
+          course,
+          slot,
+          startIdx,
+          span,
+          endIdx: startIdx + span,
+        });
       }
     }
 
     let totalConflicts = 0;
-    tbody.innerHTML = '';
 
-    for (const blk of BLOCKS) {
-      const tr = document.createElement('tr');
-      if (blk.afterLunch) tr.className = 'after-lunch';
+    // Columnas de cada día
+    for (const day of visibleDays) {
+      const col = document.createElement('div');
+      col.className = 'day-col';
+      col.dataset.day = String(day.id);
 
-      const tdHora = document.createElement('td');
-      tdHora.className = 'cell-hora';
-      tdHora.textContent = blk.time;
-      tr.appendChild(tdHora);
+      // 8 celdas de fondo (drop targets)
+      const cellEls = [];
+      for (let idx = 0; idx < BLOCKS.length; idx++) {
+        const blk = BLOCKS[idx];
+        const cell = document.createElement('div');
+        cell.className = `slot-cell${blk.afterLunch ? ' after-lunch' : ''}`;
+        cell.dataset.day = String(day.id);
+        cell.dataset.block = blk.id;
+        cell.dataset.index = String(idx);
 
-      const tdBloque = document.createElement('td');
-      tdBloque.className = 'cell-bloque';
-      tdBloque.textContent = blk.label;
-      tr.appendChild(tdBloque);
-
-      for (const day of visibleDays) {
-        const td = document.createElement('td');
-        td.className = 'slot-cell';
-        td.dataset.day = String(day.id);
-        td.dataset.block = blk.id;
-
-        const container = document.createElement('div');
-        container.className = 'cell-events';
-
-        const entries = cellMap.get(`${day.id}::${blk.id}`) || [];
-        const hasConflict = entries.length > 1;
-        if (hasConflict) totalConflicts += entries.length - 1;
-
-        for (const { course, slot } of entries) {
-          const colors = getEventColors(course.color);
-          const card = document.createElement('div');
-          card.className = `event-block style-${state.cardStyle}${hasConflict ? ' has-conflict' : ''}`;
-          card.draggable = true;
-          card.style.setProperty('--ev-color', colors.color);
-          card.style.setProperty('--ev-bg', colors.bg);
-          card.style.setProperty('--ev-border', colors.border);
-          card.style.setProperty('--ev-text', colors.text);
-
-          const parts = [];
-          if (state.showType && slot.type) {
-            parts.push(`<div class="event-top-row"><span class="event-type-badge">${escapeHtml(slot.type)}</span></div>`);
-          }
-          parts.push(`<div class="event-title">${escapeHtml(course.name)}</div>`);
-          if (state.showRoom && slot.room) {
-            parts.push(`<div class="event-details"><span class="event-chip">Sala ${escapeHtml(slot.room)}</span></div>`);
-          }
-          if (state.showProfessor && course.professor) {
-            parts.push(`<div class="event-prof">${escapeHtml(course.professor)}</div>`);
-          }
-
-          card.innerHTML = parts.join('');
-
-          card.addEventListener('dragstart', e => {
-            e.stopPropagation();
-            dragPayload = { kind: 'slot', courseId: course.id, slotId: slot.id };
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', slot.id);
-            card.classList.add('dragging');
-          });
-
-          card.addEventListener('dragend', () => {
-            card.classList.remove('dragging');
-            dragPayload = null;
-            clearDragHighlight();
-          });
-
-          card.addEventListener('click', e => {
-            e.stopPropagation();
-            openSlotModal({
-              courseId: course.id,
-              slotId: slot.id,
-              day: Number(slot.day),
-              blockId: slot.blockId,
-              type: slot.type || 'Cátedra',
-              room: slot.room || '',
-              showPositionPickers: true,
-            });
-          });
-
-          container.appendChild(card);
-        }
-
-        // Eventos Drag & Drop sobre la celda
-        td.addEventListener('dragover', e => {
+        cell.addEventListener('dragover', e => {
           if (!dragPayload) return;
           e.preventDefault();
           e.dataTransfer.dropEffect = dragPayload.kind === 'slot' ? 'move' : 'copy';
@@ -380,21 +436,19 @@
           const course = state.courses.find(c => c.id === dragPayload.courseId);
           if (course) {
             const colors = getEventColors(course.color);
-            td.style.setProperty('--drop-color', colors.color);
-            td.style.setProperty('--drop-bg', colors.bg);
+            cell.style.setProperty('--drop-color', colors.color);
+            cell.style.setProperty('--drop-bg', colors.bg);
           }
-          td.classList.add('drag-over');
+          cell.classList.add('drag-over');
         });
 
-        td.addEventListener('dragleave', e => {
-          if (!td.contains(e.relatedTarget)) {
-            td.classList.remove('drag-over');
-            td.style.removeProperty('--drop-color');
-            td.style.removeProperty('--drop-bg');
-          }
+        cell.addEventListener('dragleave', () => {
+          cell.classList.remove('drag-over');
+          cell.style.removeProperty('--drop-color');
+          cell.style.removeProperty('--drop-bg');
         });
 
-        td.addEventListener('drop', e => {
+        cell.addEventListener('drop', e => {
           if (!dragPayload) return;
           e.preventDefault();
           const payload = { ...dragPayload };
@@ -402,12 +456,12 @@
           clearDragHighlight();
 
           if (payload.kind === 'course') {
-            // Al soltar desde la barra lateral: solo preguntar Sala y Tipo (Cátedra / Lab / Ayudantía)
             openSlotModal({
               courseId: payload.courseId,
               slotId: null,
               day: day.id,
               blockId: blk.id,
+              span: 1,
               type: 'Cátedra',
               room: '',
               showPositionPickers: false,
@@ -418,17 +472,109 @@
             if (!slot) return;
             slot.day = day.id;
             slot.blockId = blk.id;
+            slot.span = getClampedSpan(idx, slot.span);
             saveState();
             render();
-            showToast(`Movido a ${day.name} · Bloque ${blk.label}`);
+            showToast(`Movido a ${day.name} · ${getBlockRangeLabel(idx, slot.span)}`);
           }
         });
 
-        td.appendChild(container);
-        tr.appendChild(td);
+        col.appendChild(cell);
+        cellEls.push(cell);
       }
 
-      tbody.appendChild(tr);
+      // Capa de eventos posicionados en esta columna
+      const { laidOut, conflicts } = layoutDayEvents(byDay.get(day.id));
+      totalConflicts += conflicts;
+
+      for (const ev of laidOut) {
+        const colors = getEventColors(ev.course.color);
+        const topPx = ev.startIdx * BLOCK_HEIGHT + 4;
+        const heightPx = ev.span * BLOCK_HEIGHT - 8;
+        const widthPct = 100 / ev.totalCols;
+        const leftPct = ev.col * widthPct;
+
+        const card = document.createElement('div');
+        card.className = `event-block style-${state.cardStyle}${ev.hasConflict ? ' has-conflict' : ''}`;
+        card.draggable = true;
+        card.style.top = `${topPx}px`;
+        card.style.height = `${heightPx}px`;
+        card.style.left = `calc(${leftPct}% + 4px)`;
+        card.style.width = `calc(${widthPct}% - 8px)`;
+        card.style.setProperty('--ev-color', colors.color);
+        card.style.setProperty('--ev-bg', colors.bg);
+        card.style.setProperty('--ev-border', colors.border);
+        card.style.setProperty('--ev-text', colors.text);
+
+        const parts = [];
+        if (state.showType && ev.slot.type) {
+          parts.push(`<div class="event-top-row"><span class="event-type-badge">${escapeHtml(ev.slot.type)}</span></div>`);
+        }
+        parts.push(`<div class="event-title">${escapeHtml(ev.course.name)}</div>`);
+        if (state.showRoom && ev.slot.room) {
+          parts.push(`<div class="event-details"><span class="event-chip">Sala ${escapeHtml(ev.slot.room)}</span></div>`);
+        }
+        if (state.showProfessor && ev.course.professor) {
+          parts.push(`<div class="event-prof">${escapeHtml(ev.course.professor)}</div>`);
+        }
+
+        // Contenido + esquina curva estilo widget iOS (ignorada al exportar PNG/imprimir)
+        card.innerHTML = `
+          <div class="event-content">${parts.join('')}</div>
+          <div class="ios-resize-handle" data-html2canvas-ignore="true" title="Arrastra hacia abajo para extender a más bloques" aria-label="Extender bloque">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M19 6 V11 A8 8 0 0 1 11 19 H6" stroke="rgba(15, 23, 42, 0.28)" stroke-width="6.5" stroke-linecap="round" />
+              <path d="M19 6 V11 A8 8 0 0 1 11 19 H6" stroke="rgba(255, 255, 255, 0.92)" stroke-width="4.2" stroke-linecap="round" />
+            </svg>
+          </div>
+        `;
+
+        // Arrastrar bloque existente para reubicarlo
+        card.addEventListener('dragstart', e => {
+          e.stopPropagation();
+          dragPayload = { kind: 'slot', courseId: ev.course.id, slotId: ev.slot.id };
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', ev.slot.id);
+          card.classList.add('dragging');
+        });
+
+        card.addEventListener('dragend', () => {
+          card.classList.remove('dragging');
+          dragPayload = null;
+          clearDragHighlight();
+        });
+
+        // Extender bloque hacia abajo con la marca curva estilo iOS
+        const handle = card.querySelector('.ios-resize-handle');
+        handle.addEventListener('pointerdown', e => {
+          e.stopPropagation();
+          e.preventDefault();
+          startBlockResize(e, ev, card, cellEls, colors);
+        });
+
+        // Clic para editar o eliminar
+        card.addEventListener('click', e => {
+          e.stopPropagation();
+          if (suppressNextBlockClick) {
+            suppressNextBlockClick = false;
+            return;
+          }
+          openSlotModal({
+            courseId: ev.course.id,
+            slotId: ev.slot.id,
+            day: Number(ev.slot.day),
+            blockId: ev.slot.blockId,
+            span: ev.span,
+            type: ev.slot.type || 'Cátedra',
+            room: ev.slot.room || '',
+            showPositionPickers: true,
+          });
+        });
+
+        col.appendChild(card);
+      }
+
+      board.appendChild(col);
     }
 
     const badge = document.getElementById('conflictBadge');
@@ -443,6 +589,79 @@
         badge.hidden = true;
       }
     }
+  }
+
+  function startBlockResize(downEvent, ev, cardEl, dayCells, colors) {
+    const startY = downEvent.clientY;
+    const origSpan = ev.span;
+    const maxSpan = BLOCKS.length - ev.startIdx;
+    let currentSpan = origSpan;
+    let moved = false;
+
+    cardEl.draggable = false;
+    cardEl.classList.add('resizing');
+
+    const liveBadge = document.createElement('div');
+    liveBadge.className = 'resize-badge';
+    liveBadge.textContent = getBlockRangeLabel(ev.startIdx, currentSpan);
+    cardEl.appendChild(liveBadge);
+
+    const highlightTargetCells = span => {
+      dayCells.forEach((cell, idx) => {
+        const active = idx >= ev.startIdx && idx < ev.startIdx + span;
+        cell.classList.toggle('resize-target', active);
+        if (active) {
+          cell.style.setProperty('--drop-bg', colors.bg);
+        } else {
+          cell.style.removeProperty('--drop-bg');
+        }
+      });
+    };
+    highlightTargetCells(currentSpan);
+
+    const onMove = e => {
+      const deltaY = e.clientY - startY;
+      if (Math.abs(deltaY) > 4) moved = true;
+      const deltaBlocks = Math.round(deltaY / BLOCK_HEIGHT);
+      const nextSpan = Math.max(1, Math.min(maxSpan, origSpan + deltaBlocks));
+      if (nextSpan !== currentSpan) {
+        currentSpan = nextSpan;
+        cardEl.style.height = `${currentSpan * BLOCK_HEIGHT - 8}px`;
+        liveBadge.textContent = getBlockRangeLabel(ev.startIdx, currentSpan);
+        highlightTargetCells(currentSpan);
+      }
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+
+      cardEl.draggable = true;
+      cardEl.classList.remove('resizing');
+      liveBadge.remove();
+      clearDragHighlight();
+
+      if (moved) {
+        suppressNextBlockClick = true;
+        setTimeout(() => { suppressNextBlockClick = false; }, 0);
+      }
+
+      if (currentSpan !== origSpan) {
+        const course = state.courses.find(c => c.id === ev.course.id);
+        const slot = course && (course.slots || []).find(s => s.id === ev.slot.id);
+        if (slot) {
+          slot.span = currentSpan;
+          saveState();
+          render();
+          showToast(`Extendido a ${getBlockRangeLabel(ev.startIdx, currentSpan)}`);
+        }
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   }
 
   function renderLegend() {
@@ -607,13 +826,15 @@
     });
   }
 
-  function openSlotModal({ courseId, slotId, day, blockId, type, room, showPositionPickers }) {
+  function openSlotModal({ courseId, slotId, day, blockId, span, type, room, showPositionPickers }) {
     const course = state.courses.find(c => c.id === courseId);
     const modal = document.getElementById('slotModal');
     if (!course || !modal) return;
 
     const dayObj = DAYS.find(d => d.id === Number(day)) || DAYS[0];
     const blkObj = BLOCKS.find(b => b.id === blockId) || BLOCKS[0];
+    const startIdx = BLOCK_INDEX.get(blkObj.id) ?? 0;
+    const clampedSpan = getClampedSpan(startIdx, span);
 
     document.getElementById('slotCourseDot').style.background = course.color;
     document.getElementById('slotModalTitle').textContent = slotId ? 'Editar bloque' : 'Detalles del bloque';
@@ -624,6 +845,8 @@
     document.getElementById('slotRoomInput').value = room || '';
     document.getElementById('slotDaySelect').value = String(dayObj.id);
     document.getElementById('slotBlockSelect').value = blkObj.id;
+    const spanSel = document.getElementById('slotSpanSelect');
+    if (spanSel) spanSel.value = String(Math.min(4, clampedSpan));
     setSelectedSlotType(type || 'Cátedra');
 
     document.getElementById('slotPositionRow').hidden = !showPositionPickers;
@@ -649,6 +872,9 @@
     const slotId = document.getElementById('slotId').value;
     const day = Number(document.getElementById('slotDaySelect').value);
     const blockId = document.getElementById('slotBlockSelect').value;
+    const startIdx = BLOCK_INDEX.get(blockId) ?? 0;
+    const rawSpan = Number((document.getElementById('slotSpanSelect') || {}).value) || 1;
+    const span = getClampedSpan(startIdx, rawSpan);
     const room = document.getElementById('slotRoomInput').value.trim();
 
     const course = state.courses.find(c => c.id === courseId);
@@ -662,6 +888,7 @@
       if (existing) {
         existing.day = day;
         existing.blockId = blockId;
+        existing.span = span;
         existing.type = selectedSlotType;
         existing.room = room;
       }
@@ -671,6 +898,7 @@
         id: uid('s'),
         day,
         blockId,
+        span,
         type: selectedSlotType,
         room,
       });
@@ -760,13 +988,17 @@
           slots: Array.isArray(c.slots)
             ? c.slots
                 .filter(s => validBlockIds.has(s.blockId))
-                .map(s => ({
-                  id: s.id || uid('s'),
-                  day: Number(s.day) || 1,
-                  blockId: s.blockId,
-                  type: s.type || 'Cátedra',
-                  room: s.room || '',
-                }))
+                .map(s => {
+                  const idx = BLOCK_INDEX.get(s.blockId) ?? 0;
+                  return {
+                    id: s.id || uid('s'),
+                    day: Number(s.day) || 1,
+                    blockId: s.blockId,
+                    span: getClampedSpan(idx, s.span),
+                    type: s.type || 'Cátedra',
+                    room: s.room || '',
+                  };
+                })
             : [],
         }));
         state = {
