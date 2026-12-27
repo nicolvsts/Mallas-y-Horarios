@@ -30,6 +30,12 @@ html, body {
   font-size: 13px;
 }
 
+html.scroll-locked,
+body.scroll-locked {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+
 button,
 a.nav-drawer-item,
 .nav-drawer-item,
@@ -796,6 +802,8 @@ a.nav-drawer-item,
   justify-content: center;
   padding: 20px;
   z-index: 100;
+  overscroll-behavior: contain;
+  touch-action: none;
 }
 
 .modal-overlay[hidden] {
@@ -860,6 +868,8 @@ a.nav-drawer-item,
 .modal-body {
   padding: 18px 20px 22px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   display: flex;
   flex-direction: column;
   gap: 14px;

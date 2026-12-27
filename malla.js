@@ -200,10 +200,23 @@
     `;
 
     document.getElementById('detailModal').hidden = false;
+    syncScrollLock();
   }
 
   function closeDetailModal() {
     document.getElementById('detailModal').hidden = true;
+    syncScrollLock();
+  }
+
+  function syncScrollLock() {
+    const navDrawer = document.getElementById('navDrawer');
+    const detailModal = document.getElementById('detailModal');
+    const lock = Boolean(
+      (navDrawer && navDrawer.classList.contains('open')) ||
+      (detailModal && !detailModal.hidden)
+    );
+    document.documentElement.classList.toggle('scroll-locked', lock);
+    document.body.classList.toggle('scroll-locked', lock);
   }
 
   function escapeHtml(str) {
@@ -430,6 +443,7 @@
       navDrawer.setAttribute('aria-hidden', String(!open));
       navToggleBtn.setAttribute('aria-expanded', String(open));
       navBackdrop.hidden = !open;
+      syncScrollLock();
     };
 
     if (navToggleBtn) {

@@ -2,7 +2,7 @@
   'use strict';
 
   const STORAGE_KEY = 'horario-uni-state-v3';
-  const BLOCK_HEIGHT = 78;
+  const BLOCK_HEIGHT = 96;
   const WHEEL_ITEM_H = 38;
 
   const DAYS = [
@@ -68,9 +68,32 @@
     useWheels: true,
   };
 
-  // Estado temporal de drag & drop y redimensionado
+  // Estado temporal de drag & drop, redimensionado y compartir
   let dragPayload = null;
   let suppressNextBlockClick = false;
+  let pendingShare = null; // { file, blob, blobUrl, filename }
+
+  /* ===========================
+     Bloqueo de scroll de fondo cuando hay ventanas/menús abiertos
+     =========================== */
+  function syncScrollLock() {
+    const drawer = document.getElementById('navDrawer');
+    const drawerOpen = Boolean(drawer && drawer.classList.contains('open'));
+    const modalIds = [
+      'coursesManagerModal',
+      'courseModal',
+      'slotModal',
+      'customizeModal',
+      'shareReadyModal',
+    ];
+    const anyModalOpen = modalIds.some(id => {
+      const el = document.getElementById(id);
+      return el && !el.hidden;
+    });
+    const lock = drawerOpen || anyModalOpen;
+    document.documentElement.classList.toggle('scroll-locked', lock);
+    document.body.classList.toggle('scroll-locked', lock);
+  }
 
   /* ===========================
      Utilidades
@@ -188,6 +211,7 @@
     drawer.setAttribute('aria-hidden', String(!open));
     toggle.setAttribute('aria-expanded', String(open));
     backdrop.hidden = !open;
+    syncScrollLock();
   }
 
   function setShareMenuOpen(open) {
@@ -575,13 +599,17 @@
         card.style.setProperty('--ev-text', colors.text);
 
         const parts = [];
-        if (state.showType && ev.slot.type) {
-          parts.push(`<div class="event-top-row"><span class="event-type-badge">${escapeHtml(ev.slot.type)}</span></div>`);
+        const showTypePill = state.showType && ev.slot.type;
+        const showRoomChip = state.showRoom && ev.slot.room;
+        if (showTypePill || showRoomChip) {
+          parts.push(`
+            <div class="event-top-row">
+              ${showTypePill ? `<span class="event-type-badge">${escapeHtml(ev.slot.type)}</span>` : '<span></span>'}
+              ${showRoomChip ? `<span class="event-room-inline">Sala ${escapeHtml(ev.slot.room)}</span>` : ''}
+            </div>
+          `);
         }
         parts.push(`<div class="event-title">${escapeHtml(ev.course.name)}</div>`);
-        if (state.showRoom && ev.slot.room) {
-          parts.push(`<div class="event-details"><span class="event-chip">Sala ${escapeHtml(ev.slot.room)}</span></div>`);
-        }
         if (state.showProfessor && ev.course.professor) {
           parts.push(`<div class="event-prof">${escapeHtml(ev.course.professor)}</div>`);
         }
@@ -984,12 +1012,18 @@
      =========================== */
   function openCoursesManagerModal() {
     const modal = document.getElementById('coursesManagerModal');
-    if (modal) modal.hidden = false;
+    if (modal) {
+      modal.hidden = false;
+      syncScrollLock();
+    }
   }
 
   function closeCoursesManagerModal() {
     const modal = document.getElementById('coursesManagerModal');
-    if (modal) modal.hidden = true;
+    if (modal) {
+      modal.hidden = true;
+      syncScrollLock();
+    }
   }
 
   /* ===========================
@@ -1047,6 +1081,7 @@
     }
 
     modal.hidden = false;
+    syncScrollLock();
     setTimeout(() => {
       const nameInput = document.getElementById('courseName');
       if (nameInput) nameInput.focus();
@@ -1055,7 +1090,10 @@
 
   function closeCourseModal() {
     const modal = document.getElementById('courseModal');
-    if (modal) modal.hidden = true;
+    if (modal) {
+      modal.hidden = true;
+      syncScrollLock();
+    }
   }
 
   function handleSaveCourse(e) {
@@ -1177,6 +1215,7 @@
     document.getElementById('saveSlotBtn').textContent = slotId ? 'Guardar cambios' : 'Agregar';
 
     modal.hidden = false;
+    syncScrollLock();
 
     if (useWheels) {
       buildWheel(
@@ -1201,7 +1240,10 @@
 
   function closeSlotModal() {
     const modal = document.getElementById('slotModal');
-    if (modal) modal.hidden = true;
+    if (modal) {
+      modal.hidden = true;
+      syncScrollLock();
+    }
   }
 
   function handleSaveSlot(e) {
@@ -1280,39 +1322,159 @@
      =========================== */
   function openCustomizeModal() {
     const modal = document.getElementById('customizeModal');
-    if (modal) modal.hidden = false;
+    if (modal) {
+      modal.hidden = false;
+      syncScrollLock();
+    }
   }
 
   function closeCustomizeModal() {
     const modal = document.getElementById('customizeModal');
-    if (modal) modal.hidden = true;
+    if (modal) {
+      modal.hidden = true;
+      syncScrollLock();
+    }
+  }
+
+  function openShareReadyModal(file, blob, filename) {
+    closeShareReadyModal();
+    const blobUrl = URL.createObjectURL(blob);
+    pendingShare = { file, blob, blobUrl, filename };
+
+    const img = document.getElementById('sharePreviewImg');
+    if (img) img.src = blobUrl;
+
+    const dlLink = document.getElementById('downloadNowLink');
+    if (dlLink) {
+      dlLink.href = blobUrl;
+      dlLink.download = filename;
+    }
+
+    const shareBtn = document.getElementById('shareNowBtn');
+    if (shareBtn) {
+      const canShare = Boolean(navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] })));
+      shareBtn.hidden = !canShare;
+    }
+
+    const modal = document.getElementById('shareReadyModal');
+    if (modal) {
+      modal.hidden = false;
+      syncScrollLock();
+    }
+  }
+
+  function closeShareReadyModal() {
+    const modal = document.getElementById('shareReadyModal');
+    if (modal) {
+      modal.hidden = true;
+      syncScrollLock();
+    }
+    if (pendingShare && pendingShare.blobUrl) {
+      const oldUrl = pendingShare.blobUrl;
+      setTimeout(() => URL.revokeObjectURL(oldUrl), 30000);
+    }
+    pendingShare = null;
   }
 
   /* ===========================
-     Descargar imagen y Compartir
+     Descargar imagen completa y Compartir
      =========================== */
+  function dataUrlToBlob(dataUrl) {
+    const parts = dataUrl.split(',');
+    const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/png';
+    const bin = atob(parts[1]);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+  }
+
+  async function ensureHtml2Canvas() {
+    if (typeof window.html2canvas === 'function') return true;
+    try {
+      await new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://unpkg.com/html2canvas@1.4.1/dist/html2canvas.min.js';
+        s.onload = resolve;
+        s.onerror = reject;
+        document.head.appendChild(s);
+      });
+      return typeof window.html2canvas === 'function';
+    } catch {
+      return false;
+    }
+  }
+
   async function generateSchedulePngBlob() {
     const target = document.getElementById('scheduleExportArea');
-    if (typeof window.html2canvas !== 'function') {
+    const ready = await ensureHtml2Canvas();
+    if (!target || !ready) {
       showToast('No se pudo cargar el generador de imágenes.');
       return null;
     }
 
-    const canvas = await window.html2canvas(target, {
-      scale: 2,
-      backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--bg-surface').trim() || '#ffffff',
-      useCORS: true,
-      logging: false,
-    });
+    const exportWidth = state.showSaturday ? 1240 : 1080;
+    const bgSurface = getComputedStyle(document.documentElement).getPropertyValue('--bg-surface').trim() || '#ffffff';
 
-    const safeName = (state.title || 'horario')
-      .toLowerCase()
-      .replace(/[^a-z0-9áéíóúñ_-]+/gi, '-')
-      .replace(/^-|-$/g, '');
-    const filename = `${safeName || 'horario'}.png`;
+    // Clon fuera de pantalla con ancho completo de escritorio para exportar todo el horario sin recortes en móvil
+    const wrapper = document.createElement('div');
+    wrapper.style.position = 'fixed';
+    wrapper.style.left = '-10000px';
+    wrapper.style.top = '0';
+    wrapper.style.width = `${exportWidth}px`;
+    wrapper.style.zIndex = '-1';
+    wrapper.style.pointerEvents = 'none';
 
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-    return { blob, filename };
+    const clone = target.cloneNode(true);
+    clone.removeAttribute('id');
+    clone.style.width = `${exportWidth}px`;
+    clone.style.maxWidth = 'none';
+    clone.style.margin = '0';
+    clone.style.boxShadow = 'none';
+
+    const cloneScroll = clone.querySelector('.schedule-scroll');
+    if (cloneScroll) {
+      cloneScroll.style.overflow = 'visible';
+      cloneScroll.scrollLeft = 0;
+    }
+    const cloneBoard = clone.querySelector('.schedule-board');
+    if (cloneBoard) {
+      cloneBoard.style.width = '100%';
+      cloneBoard.style.minWidth = '0';
+    }
+    clone.querySelectorAll('.ios-resize-handle, .resize-badge').forEach(el => el.remove());
+
+    wrapper.appendChild(clone);
+    document.body.appendChild(wrapper);
+
+    try {
+      const canvas = await window.html2canvas(clone, {
+        scale: 2,
+        width: exportWidth,
+        windowWidth: exportWidth + 40,
+        scrollX: 0,
+        scrollY: 0,
+        backgroundColor: bgSurface,
+        useCORS: true,
+        logging: false,
+      });
+
+      const safeName = (state.title || 'horario')
+        .toLowerCase()
+        .replace(/[^a-z0-9áéíóúñ_-]+/gi, '-')
+        .replace(/^-|-$/g, '');
+      const filename = `${safeName || 'horario'}.png`;
+
+      let blob = await new Promise(resolve => {
+        if (canvas.toBlob) canvas.toBlob(resolve, 'image/png');
+        else resolve(null);
+      });
+      if (!blob) {
+        blob = dataUrlToBlob(canvas.toDataURL('image/png'));
+      }
+      return { blob, filename };
+    } finally {
+      wrapper.remove();
+    }
   }
 
   function triggerBlobDownload(blob, filename) {
@@ -1324,12 +1486,33 @@
     document.body.appendChild(link);
     link.click();
     link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  async function tryNativeShareFile(file) {
+    if (!navigator.share) return { ok: false, aborted: false };
+    try {
+      await navigator.share({
+        files: [file],
+        title: state.title || 'Mi Horario Universitario',
+      });
+      return { ok: true, aborted: false };
+    } catch (err) {
+      if (err && err.name === 'AbortError') return { ok: false, aborted: true };
+      // Reintento minimalista para navegadores como Samsung Internet que rechazan title + files
+      try {
+        await navigator.share({ files: [file] });
+        return { ok: true, aborted: false };
+      } catch (err2) {
+        if (err2 && err2.name === 'AbortError') return { ok: false, aborted: true };
+        return { ok: false, aborted: false, error: err2 };
+      }
+    }
   }
 
   async function handleExportImage(shouldShare) {
     setShareMenuOpen(false);
-    showToast('Generando imagen...');
+    showToast('Generando imagen completa...');
     try {
       const result = await generateSchedulePngBlob();
       if (!result || !result.blob) {
@@ -1343,24 +1526,24 @@
         return;
       }
 
-      // En dispositivos móviles: abrir primero el menú nativo de compartir para no perder el gesto del usuario
-      if (navigator.share) {
-        const file = new File([result.blob], result.filename, { type: 'image/png' });
-        if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-          try {
-            await navigator.share({
-              files: [file],
-              title: state.title || 'Mi Horario Universitario',
-            });
-            triggerBlobDownload(result.blob, result.filename);
-            return;
-          } catch (err) {
-            if (err && err.name === 'AbortError') return;
-          }
+      const file = new File([result.blob], result.filename, { type: 'image/png' });
+      const canShareFiles = Boolean(navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] })));
+
+      if (canShareFiles) {
+        const res = await tryNativeShareFile(file);
+        if (res.ok) {
+          triggerBlobDownload(result.blob, result.filename);
+          return;
         }
+        if (res.aborted) return;
+
+        // Si el navegador (ej. Samsung Internet) venció el gesto durante html2canvas,
+        // mostramos la vista lista con botón directo de 0ms para abrir el menú nativo de compartir.
+        openShareReadyModal(file, result.blob, result.filename);
+        return;
       }
 
-      // Fallback si el navegador no soporta compartir archivos
+      // Fallback en navegadores de escritorio que no soportan compartir archivos
       triggerBlobDownload(result.blob, result.filename);
       showToast('Imagen descargada (compartir archivos no disponible en este navegador)');
     } catch {
@@ -1578,17 +1761,47 @@
       e.target.value = '';
     });
 
+    // Modal Compartir directo (respaldo 0ms para Samsung Internet u otros navegadores estrictos)
+    on('closeShareReadyBtn', 'click', closeShareReadyModal);
+    on('shareReadyModal', 'click', e => {
+      if (e.target.id === 'shareReadyModal') closeShareReadyModal();
+    });
+    on('shareNowBtn', 'click', async () => {
+      if (!pendingShare) return;
+      const { file, blob, filename } = pendingShare;
+      const res = await tryNativeShareFile(file);
+      if (res.ok) {
+        triggerBlobDownload(blob, filename);
+        closeShareReadyModal();
+      } else if (!res.aborted) {
+        triggerBlobDownload(blob, filename);
+        showToast('Imagen descargada');
+        closeShareReadyModal();
+      }
+    });
+
+    // Bloquear scroll táctil del fondo sobre el backdrop de los modales y menú lateral
+    document.querySelectorAll('.modal-overlay, #navBackdrop').forEach(overlay => {
+      overlay.addEventListener('touchmove', e => {
+        if (!e.target.closest('.modal-body') && !e.target.closest('.wheel-scroller')) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+    });
+
     // Escape cierra lo que esté abierto
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;
       const shareMenu = document.getElementById('shareMenu');
       const drawer = document.getElementById('navDrawer');
+      const shareReady = document.getElementById('shareReadyModal');
       const slotModal = document.getElementById('slotModal');
       const courseModal = document.getElementById('courseModal');
       const mgrModal = document.getElementById('coursesManagerModal');
       const custModal = document.getElementById('customizeModal');
 
       if (shareMenu && !shareMenu.hidden) setShareMenuOpen(false);
+      else if (shareReady && !shareReady.hidden) closeShareReadyModal();
       else if (slotModal && !slotModal.hidden) closeSlotModal();
       else if (courseModal && !courseModal.hidden) closeCourseModal();
       else if (mgrModal && !mgrModal.hidden) closeCoursesManagerModal();

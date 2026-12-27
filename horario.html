@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <!-- Barra superior simétrica (PC y móvil) -->
@@ -341,11 +341,30 @@
     </div>
   </div>
 
+  <!-- Modal 5: Compartir directo (respaldo si el navegador móvil requiere un toque extra tras generar la imagen) -->
+  <div class="modal-overlay" id="shareReadyModal" hidden aria-modal="true" role="dialog" aria-labelledby="shareReadyTitle">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3 id="shareReadyTitle">Horario listo para compartir</h3>
+        <button type="button" class="icon-btn" id="closeShareReadyBtn" aria-label="Cerrar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body share-ready-body">
+        <img id="sharePreviewImg" class="share-preview-img" alt="Vista previa del horario" />
+        <div class="share-ready-actions">
+          <button type="button" class="btn btn-primary btn-block" id="shareNowBtn">Compartir ahora</button>
+          <a id="downloadNowLink" class="btn btn-secondary btn-block" style="text-decoration:none;" download="mi-horario.png">Descargar imagen</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast de notificaciones -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <!-- Librería para exportar a PNG (opcional, con CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
-  <script src="app.js?v=6" defer></script>
+  <script src="app.js?v=7" defer></script>
 </body>
 </html>
