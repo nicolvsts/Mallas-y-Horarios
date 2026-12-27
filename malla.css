@@ -30,8 +30,19 @@ html, body {
   font-size: 13px;
 }
 
-button {
+button,
+a.nav-drawer-item,
+.nav-drawer-item,
+.menu-toggle-btn,
+.filter-btn,
+.semester-header,
+.course-card,
+.action-btn {
   font-family: inherit;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* ===========================

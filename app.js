@@ -617,6 +617,9 @@
           startBlockResize(e, ev, card, cellEls, colors);
         });
 
+        // Mover bloques con toque prolongado (long-press) en dispositivos táctiles
+        attachTouchLongPressDrag(card, ev, colors);
+
         card.addEventListener('click', e => {
           e.stopPropagation();
           if (suppressNextBlockClick) {
@@ -712,6 +715,136 @@
     window.addEventListener('pointercancel', onUp);
   }
 
+  function attachTouchLongPressDrag(cardEl, ev, colors) {
+    let holdTimer = null;
+    let isTouchDragging = false;
+    let ghostEl = null;
+    let startX = 0;
+    let startY = 0;
+    let offsetX = 0;
+    let offsetY = 0;
+    let activeTargetCell = null;
+
+    const cleanup = () => {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+      if (ghostEl) {
+        ghostEl.remove();
+        ghostEl = null;
+      }
+      cardEl.classList.remove('dragging');
+      clearDragHighlight();
+      activeTargetCell = null;
+      isTouchDragging = false;
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchCancel);
+    };
+
+    const findSlotCellAt = (x, y) => {
+      const els = document.elementsFromPoint(x, y);
+      for (const el of els) {
+        if (el.classList && el.classList.contains('slot-cell')) return el;
+      }
+      return null;
+    };
+
+    const onTouchMove = e => {
+      const touch = e.touches && e.touches[0];
+      if (!touch) return;
+
+      if (!isTouchDragging) {
+        // Si movió antes de completar el toque largo, cancelar para permitir scroll normal
+        if (Math.hypot(touch.clientX - startX, touch.clientY - startY) > 10) {
+          cleanup();
+        }
+        return;
+      }
+
+      e.preventDefault();
+      if (ghostEl) {
+        ghostEl.style.left = `${touch.clientX - offsetX}px`;
+        ghostEl.style.top = `${touch.clientY - offsetY}px`;
+      }
+
+      const cell = findSlotCellAt(touch.clientX, touch.clientY);
+      if (cell !== activeTargetCell) {
+        clearDragHighlight();
+        activeTargetCell = cell;
+        if (cell) {
+          cell.style.setProperty('--drop-color', colors.color);
+          cell.style.setProperty('--drop-bg', colors.bg);
+          cell.classList.add('drag-over');
+        }
+      }
+    };
+
+    const onTouchEnd = () => {
+      if (!isTouchDragging) {
+        cleanup();
+        return;
+      }
+
+      const targetCell = activeTargetCell;
+      cleanup();
+      suppressNextBlockClick = true;
+      setTimeout(() => { suppressNextBlockClick = false; }, 120);
+
+      if (targetCell) {
+        const newDay = Number(targetCell.dataset.day);
+        const newBlockId = targetCell.dataset.block;
+        const newIdx = Number(targetCell.dataset.index);
+        if (newDay && newBlockId && (newDay !== Number(ev.slot.day) || newBlockId !== ev.slot.blockId)) {
+          const course = state.courses.find(c => c.id === ev.course.id);
+          const slot = course && (course.slots || []).find(s => s.id === ev.slot.id);
+          if (slot) {
+            slot.day = newDay;
+            slot.blockId = newBlockId;
+            slot.span = getClampedSpan(newIdx, slot.span);
+            saveState();
+            render();
+            const dayObj = DAYS.find(d => d.id === newDay);
+            showToast(`Movido a ${dayObj ? dayObj.name : ''} · ${getBlockRangeLabel(newIdx, slot.span)}`);
+          }
+        }
+      }
+    };
+
+    const onTouchCancel = () => cleanup();
+
+    cardEl.addEventListener('touchstart', e => {
+      if (e.target.closest('.ios-resize-handle')) return;
+      if (e.touches.length !== 1) return;
+      const touch = e.touches[0];
+      const rect = cardEl.getBoundingClientRect();
+      startX = touch.clientX;
+      startY = touch.clientY;
+      offsetX = touch.clientX - rect.left;
+      offsetY = touch.clientY - rect.top;
+
+      window.addEventListener('touchmove', onTouchMove, { passive: false });
+      window.addEventListener('touchend', onTouchEnd);
+      window.addEventListener('touchcancel', onTouchCancel);
+
+      holdTimer = setTimeout(() => {
+        isTouchDragging = true;
+        if (navigator.vibrate) navigator.vibrate(18);
+        cardEl.classList.add('dragging');
+
+        ghostEl = cardEl.cloneNode(true);
+        ghostEl.classList.remove('dragging');
+        ghostEl.classList.add('touch-drag-ghost');
+        const handleClone = ghostEl.querySelector('.ios-resize-handle');
+        if (handleClone) handleClone.remove();
+        ghostEl.style.width = `${rect.width}px`;
+        ghostEl.style.height = `${rect.height}px`;
+        ghostEl.style.left = `${rect.left}px`;
+        ghostEl.style.top = `${rect.top}px`;
+        document.body.appendChild(ghostEl);
+      }, 260);
+    }, { passive: true });
+  }
+
   function renderLegend() {
     const legend = document.getElementById('scheduleLegend');
     if (!legend) return;
@@ -756,6 +889,11 @@
     if (!scrollerEl) return;
     scrollerEl.innerHTML = '';
 
+    const topSpacer = document.createElement('div');
+    topSpacer.className = 'wheel-spacer';
+    scrollerEl.appendChild(topSpacer);
+
+    const itemEls = [];
     items.forEach((item, idx) => {
       const div = document.createElement('div');
       div.className = 'wheel-item';
@@ -763,22 +901,30 @@
       div.dataset.value = String(item.value);
       div.textContent = item.label;
       div.addEventListener('click', () => {
+        if (scrollerEl._suppressClick) {
+          scrollerEl._suppressClick = false;
+          return;
+        }
         scrollerEl.scrollTo({ top: idx * WHEEL_ITEM_H, behavior: 'smooth' });
       });
       scrollerEl.appendChild(div);
+      itemEls.push(div);
     });
+
+    const bottomSpacer = document.createElement('div');
+    bottomSpacer.className = 'wheel-spacer';
+    scrollerEl.appendChild(bottomSpacer);
 
     const updateVisuals = () => {
       const rawIdx = scrollerEl.scrollTop / WHEEL_ITEM_H;
       const clampedIdx = Math.max(0, Math.min(items.length - 1, Math.round(rawIdx)));
-      const children = scrollerEl.children;
-      for (let i = 0; i < children.length; i++) {
+      for (let i = 0; i < itemEls.length; i++) {
         const dist = Math.abs(i - rawIdx);
-        const opacity = Math.max(0.16, 1 - dist * 0.36);
-        const scale = Math.max(0.84, 1.04 - dist * 0.09);
-        children[i].style.opacity = opacity.toFixed(2);
-        children[i].style.transform = `scale(${scale.toFixed(3)})`;
-        children[i].setAttribute('aria-selected', String(i === clampedIdx));
+        const opacity = Math.max(0.18, 1 - dist * 0.36);
+        const scale = Math.max(0.84, 1 - dist * 0.08);
+        itemEls[i].style.opacity = opacity.toFixed(2);
+        itemEls[i].style.transform = `scale(${scale.toFixed(3)})`;
+        itemEls[i].setAttribute('aria-selected', String(i === clampedIdx));
       }
       if (items[clampedIdx]) {
         onSelect(items[clampedIdx].value);
@@ -787,13 +933,43 @@
 
     scrollerEl.onscroll = updateVisuals;
 
-    // Rueda del mouse paso a paso en computador
+    // Rueda del mouse paso a paso en PC
     scrollerEl.onwheel = e => {
       e.preventDefault();
       const dir = e.deltaY > 0 ? 1 : -1;
       const currentIdx = Math.round(scrollerEl.scrollTop / WHEEL_ITEM_H);
       const nextIdx = Math.max(0, Math.min(items.length - 1, currentIdx + dir));
       scrollerEl.scrollTo({ top: nextIdx * WHEEL_ITEM_H, behavior: 'smooth' });
+    };
+
+    // Arrastrar verticalmente con mouse en PC
+    scrollerEl.onmousedown = e => {
+      if (e.button !== 0) return;
+      const startY = e.clientY;
+      const startScrollTop = scrollerEl.scrollTop;
+      let dragged = false;
+      scrollerEl.classList.add('is-dragging');
+
+      const onMove = mv => {
+        const dy = mv.clientY - startY;
+        if (Math.abs(dy) > 4) dragged = true;
+        scrollerEl.scrollTop = startScrollTop - dy;
+      };
+
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        scrollerEl.classList.remove('is-dragging');
+        if (dragged) {
+          scrollerEl._suppressClick = true;
+          setTimeout(() => { scrollerEl._suppressClick = false; }, 50);
+          const snapIdx = Math.max(0, Math.min(items.length - 1, Math.round(scrollerEl.scrollTop / WHEEL_ITEM_H)));
+          scrollerEl.scrollTo({ top: snapIdx * WHEEL_ITEM_H, behavior: 'smooth' });
+        }
+      };
+
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
     };
 
     const startIdx = Math.max(0, items.findIndex(it => String(it.value) === String(selectedValue)));
@@ -1136,14 +1312,19 @@
     const filename = `${safeName || 'horario'}.png`;
 
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-    return { blob, filename, dataUrl: canvas.toDataURL('image/png') };
+    return { blob, filename };
   }
 
-  function triggerDownload(dataUrl, filename) {
+  function triggerBlobDownload(blob, filename) {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.download = filename;
-    link.href = dataUrl;
+    link.href = url;
+    document.body.appendChild(link);
     link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
   async function handleExportImage(shouldShare) {
@@ -1151,24 +1332,27 @@
     showToast('Generando imagen...');
     try {
       const result = await generateSchedulePngBlob();
-      if (!result) return;
-
-      // Siempre descargar primero
-      triggerDownload(result.dataUrl, result.filename);
+      if (!result || !result.blob) {
+        showToast('No se pudo generar la imagen.');
+        return;
+      }
 
       if (!shouldShare) {
+        triggerBlobDownload(result.blob, result.filename);
         showToast('Horario descargado como imagen');
         return;
       }
 
-      if (result.blob && navigator.share) {
+      // En dispositivos móviles: abrir primero el menú nativo de compartir para no perder el gesto del usuario
+      if (navigator.share) {
         const file = new File([result.blob], result.filename, { type: 'image/png' });
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        if (!navigator.canShare || navigator.canShare({ files: [file] })) {
           try {
             await navigator.share({
               files: [file],
               title: state.title || 'Mi Horario Universitario',
             });
+            triggerBlobDownload(result.blob, result.filename);
             return;
           } catch (err) {
             if (err && err.name === 'AbortError') return;
@@ -1176,6 +1360,8 @@
         }
       }
 
+      // Fallback si el navegador no soporta compartir archivos
+      triggerBlobDownload(result.blob, result.filename);
       showToast('Imagen descargada (compartir archivos no disponible en este navegador)');
     } catch {
       showToast('Error al generar la imagen del horario');
