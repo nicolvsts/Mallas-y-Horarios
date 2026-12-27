@@ -84,7 +84,7 @@
       'courseModal',
       'slotModal',
       'customizeModal',
-      'shareReadyModal',
+      'exportReadyModal',
     ];
     const anyModalOpen = modalIds.some(id => {
       const el = document.getElementById(id);
@@ -206,7 +206,7 @@
     const backdrop = document.getElementById('navBackdrop');
     const toggle = document.getElementById('navToggleBtn');
     if (!drawer || !backdrop || !toggle) return;
-    if (open) setShareMenuOpen(false);
+    if (open) setExportPopoverOpen(false);
     drawer.classList.toggle('open', open);
     drawer.setAttribute('aria-hidden', String(!open));
     toggle.setAttribute('aria-expanded', String(open));
@@ -214,9 +214,9 @@
     syncScrollLock();
   }
 
-  function setShareMenuOpen(open) {
-    const menu = document.getElementById('shareMenu');
-    const toggle = document.getElementById('shareToggleBtn');
+  function setExportPopoverOpen(open) {
+    const menu = document.getElementById('exportPopover');
+    const toggle = document.getElementById('exportToggleBtn');
     if (!menu || !toggle) return;
     if (open) setNavOpen(false);
     menu.hidden = !open;
@@ -1336,12 +1336,12 @@
     }
   }
 
-  function openShareReadyModal(file, blob, filename) {
-    closeShareReadyModal();
+  function openExportReadyModal(file, blob, filename) {
+    closeExportReadyModal();
     const blobUrl = URL.createObjectURL(blob);
     pendingShare = { file, blob, blobUrl, filename };
 
-    const img = document.getElementById('sharePreviewImg');
+    const img = document.getElementById('exportPreviewImg');
     if (img) img.src = blobUrl;
 
     const dlLink = document.getElementById('downloadNowLink');
@@ -1350,21 +1350,21 @@
       dlLink.download = filename;
     }
 
-    const shareBtn = document.getElementById('shareNowBtn');
-    if (shareBtn) {
+    const sendBtn = document.getElementById('sendNowBtn');
+    if (sendBtn) {
       const canShare = Boolean(navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] })));
-      shareBtn.hidden = !canShare;
+      sendBtn.hidden = !canShare;
     }
 
-    const modal = document.getElementById('shareReadyModal');
+    const modal = document.getElementById('exportReadyModal');
     if (modal) {
       modal.hidden = false;
       syncScrollLock();
     }
   }
 
-  function closeShareReadyModal() {
-    const modal = document.getElementById('shareReadyModal');
+  function closeExportReadyModal() {
+    const modal = document.getElementById('exportReadyModal');
     if (modal) {
       modal.hidden = true;
       syncScrollLock();
@@ -1511,7 +1511,7 @@
   }
 
   async function handleExportImage(shouldShare) {
-    setShareMenuOpen(false);
+    setExportPopoverOpen(false);
     showToast('Generando imagen completa...');
     try {
       const result = await generateSchedulePngBlob();
@@ -1526,20 +1526,17 @@
         return;
       }
 
+      // Compartir solo desde memoria temporal (NO guarda una copia extra en Descargas)
       const file = new File([result.blob], result.filename, { type: 'image/png' });
       const canShareFiles = Boolean(navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] })));
 
       if (canShareFiles) {
         const res = await tryNativeShareFile(file);
-        if (res.ok) {
-          triggerBlobDownload(result.blob, result.filename);
-          return;
-        }
-        if (res.aborted) return;
+        if (res.ok || res.aborted) return;
 
         // Si el navegador (ej. Samsung Internet) venció el gesto durante html2canvas,
-        // mostramos la vista lista con botón directo de 0ms para abrir el menú nativo de compartir.
-        openShareReadyModal(file, result.blob, result.filename);
+        // abrir la vista lista con botón directo de 0ms para lanzar el menú nativo.
+        openExportReadyModal(file, result.blob, result.filename);
         return;
       }
 
@@ -1629,14 +1626,14 @@
     // Botones centrales de la barra superior
     on('openCoursesBtn', 'click', () => {
       setNavOpen(false);
-      setShareMenuOpen(false);
+      setExportPopoverOpen(false);
       openCoursesManagerModal();
     });
 
     on('openAddSlotBtn', 'click', () => {
       if (!state.courses.length) return;
       setNavOpen(false);
-      setShareMenuOpen(false);
+      setExportPopoverOpen(false);
       openSlotModal({
         courseId: state.courses[0].id,
         slotId: null,
@@ -1649,19 +1646,19 @@
       });
     });
 
-    // Menú compartir
-    on('shareToggleBtn', 'click', e => {
+    // Menú exportar / compartir
+    on('exportToggleBtn', 'click', e => {
       e.stopPropagation();
-      const menu = document.getElementById('shareMenu');
-      setShareMenuOpen(menu ? menu.hidden : false);
+      const menu = document.getElementById('exportPopover');
+      setExportPopoverOpen(menu ? menu.hidden : false);
     });
     on('downloadPngOption', 'click', () => handleExportImage(false));
-    on('sharePngOption', 'click', () => handleExportImage(true));
+    on('sendPngOption', 'click', () => handleExportImage(true));
     document.addEventListener('click', e => {
-      const menu = document.getElementById('shareMenu');
-      const toggle = document.getElementById('shareToggleBtn');
+      const menu = document.getElementById('exportPopover');
+      const toggle = document.getElementById('exportToggleBtn');
       if (menu && !menu.hidden && !menu.contains(e.target) && (!toggle || !toggle.contains(e.target))) {
-        setShareMenuOpen(false);
+        setExportPopoverOpen(false);
       }
     });
 
@@ -1761,22 +1758,21 @@
       e.target.value = '';
     });
 
-    // Modal Compartir directo (respaldo 0ms para Samsung Internet u otros navegadores estrictos)
-    on('closeShareReadyBtn', 'click', closeShareReadyModal);
-    on('shareReadyModal', 'click', e => {
-      if (e.target.id === 'shareReadyModal') closeShareReadyModal();
+    // Modal Compartir directo (respaldo 0ms para navegadores estrictos)
+    on('closeExportReadyBtn', 'click', closeExportReadyModal);
+    on('exportReadyModal', 'click', e => {
+      if (e.target.id === 'exportReadyModal') closeExportReadyModal();
     });
-    on('shareNowBtn', 'click', async () => {
+    on('sendNowBtn', 'click', async () => {
       if (!pendingShare) return;
       const { file, blob, filename } = pendingShare;
       const res = await tryNativeShareFile(file);
-      if (res.ok) {
-        triggerBlobDownload(blob, filename);
-        closeShareReadyModal();
-      } else if (!res.aborted) {
+      if (res.ok || res.aborted) {
+        closeExportReadyModal();
+      } else {
         triggerBlobDownload(blob, filename);
         showToast('Imagen descargada');
-        closeShareReadyModal();
+        closeExportReadyModal();
       }
     });
 
@@ -1792,16 +1788,16 @@
     // Escape cierra lo que esté abierto
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;
-      const shareMenu = document.getElementById('shareMenu');
+      const exportPopover = document.getElementById('exportPopover');
       const drawer = document.getElementById('navDrawer');
-      const shareReady = document.getElementById('shareReadyModal');
+      const exportReady = document.getElementById('exportReadyModal');
       const slotModal = document.getElementById('slotModal');
       const courseModal = document.getElementById('courseModal');
       const mgrModal = document.getElementById('coursesManagerModal');
       const custModal = document.getElementById('customizeModal');
 
-      if (shareMenu && !shareMenu.hidden) setShareMenuOpen(false);
-      else if (shareReady && !shareReady.hidden) closeShareReadyModal();
+      if (exportPopover && !exportPopover.hidden) setExportPopoverOpen(false);
+      else if (exportReady && !exportReady.hidden) closeExportReadyModal();
       else if (slotModal && !slotModal.hidden) closeSlotModal();
       else if (courseModal && !courseModal.hidden) closeCourseModal();
       else if (mgrModal && !mgrModal.hidden) closeCoursesManagerModal();

@@ -105,7 +105,7 @@ label.btn,
 .btn,
 .icon-btn,
 .topbar-icon-btn,
-.share-menu-item,
+.export-option,
 .nav-drawer-item,
 .segmented button,
 .swatch,
@@ -197,12 +197,12 @@ label.btn,
   pointer-events: none;
 }
 
-/* Menú desplegable de compartir */
-.share-wrapper {
+/* Menú desplegable de exportar / compartir */
+.export-popover-wrap {
   position: relative;
 }
 
-.share-menu {
+.export-popover {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
@@ -219,7 +219,7 @@ label.btn,
   animation: popIn 0.14s ease-out;
 }
 
-.share-menu[hidden] {
+.export-popover[hidden] {
   display: none;
 }
 
@@ -228,7 +228,7 @@ label.btn,
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-.share-menu-item {
+.export-option {
   width: 100%;
   display: flex;
   align-items: center;
@@ -245,7 +245,7 @@ label.btn,
   transition: background 0.14s;
 }
 
-.share-menu-item:hover {
+.export-option:hover {
   background: var(--bg-subtle);
 }
 
@@ -1265,20 +1265,20 @@ label.btn,
   touch-action: pan-y;
 }
 
-.share-ready-body {
+.export-ready-body {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
-.share-preview-img {
+.export-preview-img {
   width: 100%;
   border-radius: 10px;
   border: 1px solid var(--border);
   display: block;
 }
 
-.share-ready-actions {
+.export-ready-actions {
   display: flex;
   flex-direction: column;
   gap: 8px;

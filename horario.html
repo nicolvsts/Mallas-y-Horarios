@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <link rel="stylesheet" href="styles.css?v=8" />
 </head>
 <body>
   <!-- Barra superior simétrica (PC y móvil) -->
@@ -30,19 +30,19 @@
     </div>
 
     <div class="topbar-side topbar-right">
-      <div class="share-wrapper">
-        <button type="button" class="topbar-icon-btn" id="shareToggleBtn" title="Compartir o descargar" aria-label="Compartir o descargar horario" aria-expanded="false" aria-controls="shareMenu">
+      <div class="export-popover-wrap">
+        <button type="button" class="topbar-icon-btn" id="exportToggleBtn" title="Compartir o descargar" aria-label="Compartir o descargar horario" aria-expanded="false" aria-controls="exportPopover">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
         </button>
 
-        <div class="share-menu" id="shareMenu" hidden role="menu">
-          <button type="button" class="share-menu-item" id="downloadPngOption" role="menuitem">
+        <div class="export-popover" id="exportPopover" hidden role="menu">
+          <button type="button" class="export-option" id="downloadPngOption" role="menuitem">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             <span>Descargar como imagen</span>
           </button>
-          <button type="button" class="share-menu-item" id="sharePngOption" role="menuitem">
+          <button type="button" class="export-option" id="sendPngOption" role="menuitem">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-            <span>Descargar y compartir</span>
+            <span>Compartir imagen</span>
           </button>
         </div>
       </div>
@@ -342,18 +342,18 @@
   </div>
 
   <!-- Modal 5: Compartir directo (respaldo si el navegador móvil requiere un toque extra tras generar la imagen) -->
-  <div class="modal-overlay" id="shareReadyModal" hidden aria-modal="true" role="dialog" aria-labelledby="shareReadyTitle">
+  <div class="modal-overlay" id="exportReadyModal" hidden aria-modal="true" role="dialog" aria-labelledby="exportReadyTitle">
     <div class="modal modal-sm">
       <div class="modal-header">
-        <h3 id="shareReadyTitle">Horario listo para compartir</h3>
-        <button type="button" class="icon-btn" id="closeShareReadyBtn" aria-label="Cerrar">
+        <h3 id="exportReadyTitle">Horario listo para compartir</h3>
+        <button type="button" class="icon-btn" id="closeExportReadyBtn" aria-label="Cerrar">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
-      <div class="modal-body share-ready-body">
-        <img id="sharePreviewImg" class="share-preview-img" alt="Vista previa del horario" />
-        <div class="share-ready-actions">
-          <button type="button" class="btn btn-primary btn-block" id="shareNowBtn">Compartir ahora</button>
+      <div class="modal-body export-ready-body">
+        <img id="exportPreviewImg" class="export-preview-img" alt="Vista previa del horario" />
+        <div class="export-ready-actions">
+          <button type="button" class="btn btn-primary btn-block" id="sendNowBtn">Compartir ahora</button>
           <a id="downloadNowLink" class="btn btn-secondary btn-block" style="text-decoration:none;" download="mi-horario.png">Descargar imagen</a>
         </div>
       </div>
@@ -365,6 +365,6 @@
 
   <!-- Librería para exportar a PNG (opcional, con CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
-  <script src="app.js?v=7" defer></script>
+  <script src="app.js?v=8" defer></script>
 </body>
 </html>
