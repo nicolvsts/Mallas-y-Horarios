@@ -419,6 +419,32 @@
   }
 
   function bindEvents() {
+    // Menú desplegable lateral
+    const navToggleBtn = document.getElementById('navToggleBtn');
+    const navDrawer = document.getElementById('navDrawer');
+    const navBackdrop = document.getElementById('navBackdrop');
+
+    const setNavOpen = open => {
+      if (!navDrawer || !navBackdrop || !navToggleBtn) return;
+      navDrawer.classList.toggle('open', open);
+      navDrawer.setAttribute('aria-hidden', String(!open));
+      navToggleBtn.setAttribute('aria-expanded', String(open));
+      navBackdrop.hidden = !open;
+    };
+
+    if (navToggleBtn) {
+      navToggleBtn.addEventListener('click', () => {
+        setNavOpen(!navDrawer.classList.contains('open'));
+      });
+    }
+    if (navBackdrop) {
+      navBackdrop.addEventListener('click', () => setNavOpen(false));
+    }
+    const navCloseBtn = document.getElementById('navCloseBtn');
+    if (navCloseBtn) {
+      navCloseBtn.addEventListener('click', () => setNavOpen(false));
+    }
+
     document.getElementById('clearApprovedBtn').addEventListener('click', () => {
       state.approved = [];
       saveState();
@@ -444,8 +470,9 @@
       if (e.target.id === 'detailModal') closeDetailModal();
     });
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !document.getElementById('detailModal').hidden) {
-        closeDetailModal();
+      if (e.key === 'Escape') {
+        if (navDrawer && navDrawer.classList.contains('open')) setNavOpen(false);
+        else if (!document.getElementById('detailModal').hidden) closeDetailModal();
       }
     });
   }

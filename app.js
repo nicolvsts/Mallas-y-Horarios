@@ -3,6 +3,7 @@
 
   const STORAGE_KEY = 'horario-uni-state-v3';
   const BLOCK_HEIGHT = 78;
+  const WHEEL_ITEM_H = 38;
 
   const DAYS = [
     { id: 1, name: 'Lunes' },
@@ -56,8 +57,19 @@
   let selectedSlotType = 'Cátedra';
   let toastTimer = null;
 
+  // Estado del modal de bloque y ruletas
+  let slotModalState = {
+    originalCourseId: null,
+    courseId: null,
+    slotId: null,
+    dayId: 1,
+    blockId: BLOCKS[0].id,
+    span: 1,
+    useWheels: true,
+  };
+
   // Estado temporal de drag & drop y redimensionado
-  let dragPayload = null; // { kind: 'course', courseId } | { kind: 'slot', courseId, slotId }
+  let dragPayload = null;
   let suppressNextBlockClick = false;
 
   /* ===========================
@@ -164,10 +176,34 @@
   }
 
   /* ===========================
-     Cálculo de solapamientos por día (soporta bloques extendidos)
+     Menús desplegables (☰ y Compartir)
+     =========================== */
+  function setNavOpen(open) {
+    const drawer = document.getElementById('navDrawer');
+    const backdrop = document.getElementById('navBackdrop');
+    const toggle = document.getElementById('navToggleBtn');
+    if (!drawer || !backdrop || !toggle) return;
+    if (open) setShareMenuOpen(false);
+    drawer.classList.toggle('open', open);
+    drawer.setAttribute('aria-hidden', String(!open));
+    toggle.setAttribute('aria-expanded', String(open));
+    backdrop.hidden = !open;
+  }
+
+  function setShareMenuOpen(open) {
+    const menu = document.getElementById('shareMenu');
+    const toggle = document.getElementById('shareToggleBtn');
+    if (!menu || !toggle) return;
+    if (open) setNavOpen(false);
+    menu.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+  }
+
+  /* ===========================
+     Cálculo de solapamientos por día
      =========================== */
   function layoutDayEvents(events) {
-    if (!events.length) return { laidOut: [], conflicts: 0 };
+    if (!events.length) return [];
 
     const sorted = [...events].sort((a, b) => a.startIdx - b.startIdx || b.endIdx - a.endIdx);
     const groups = [];
@@ -186,9 +222,7 @@
     }
     if (currentGroup.length) groups.push(currentGroup);
 
-    let conflicts = 0;
     const laidOut = [];
-
     for (const group of groups) {
       const cols = [];
       for (const ev of group) {
@@ -208,19 +242,11 @@
       }
       const totalCols = cols.length;
       const hasConflict = totalCols > 1;
-      if (hasConflict) conflicts += group.length - 1;
-
       for (const ev of group) {
-        laidOut.push({
-          ...ev,
-          col: ev._col,
-          totalCols,
-          hasConflict,
-        });
+        laidOut.push({ ...ev, col: ev._col, totalCols, hasConflict });
       }
     }
-
-    return { laidOut, conflicts };
+    return laidOut;
   }
 
   /* ===========================
@@ -243,6 +269,7 @@
       (acc, c) => acc + (c.slots || []).reduce((sAcc, s) => sAcc + (Number(s.span) || 1), 0),
       0
     );
+
     const statsEl = document.getElementById('summaryStats');
     if (statsEl) {
       statsEl.textContent = `${totalCourses} ${totalCourses === 1 ? 'asignatura' : 'asignaturas'} · ${totalBlocks} ${totalBlocks === 1 ? 'bloque' : 'bloques'}`;
@@ -252,26 +279,32 @@
       metaEl.textContent = `${totalCourses} ${totalCourses === 1 ? 'ramo' : 'ramos'} · ${totalBlocks} ${totalBlocks === 1 ? 'bloque' : 'bloques'}`;
     }
 
-    renderCourseList();
+    // Botón "Añadir bloque" opaco e inactivo hasta que exista al menos 1 asignatura
+    const addSlotBtn = document.getElementById('openAddSlotBtn');
+    if (addSlotBtn) {
+      const noCourses = totalCourses === 0;
+      addSlotBtn.disabled = noCourses;
+      addSlotBtn.setAttribute('aria-disabled', String(noCourses));
+    }
+
+    renderSidebarCourses();
+    renderManagerCourses();
     renderBoard();
     renderLegend();
     syncControls();
   }
 
-  function renderCourseList() {
+  function renderSidebarCourses() {
     const listEl = document.getElementById('courseList');
     const emptyEl = document.getElementById('emptyCourses');
-    const dragHint = document.getElementById('dragHint');
     if (!listEl) return;
     listEl.innerHTML = '';
 
     if (!state.courses.length) {
       if (emptyEl) emptyEl.hidden = false;
-      if (dragHint) dragHint.hidden = true;
       return;
     }
     if (emptyEl) emptyEl.hidden = true;
-    if (dragHint) dragHint.hidden = false;
 
     for (const course of state.courses) {
       const slotCount = (course.slots || []).reduce((acc, s) => acc + (Number(s.span) || 1), 0);
@@ -292,10 +325,10 @@
         <div class="course-item-info">
           <div class="course-item-title">${escapeHtml(course.name)}</div>
           ${course.professor ? `<div class="course-item-meta">${escapeHtml(course.professor)}</div>` : ''}
-          <div class="course-item-slots">${slotCount} ${slotCount === 1 ? 'bloque' : 'bloques'} en horario</div>
+          <div class="course-item-slots">${slotCount} ${slotCount === 1 ? 'bloque' : 'bloques'}</div>
         </div>
         <div class="course-item-actions">
-          <button type="button" class="icon-btn add-slot-quick-btn" title="Agregar a un bloque" aria-label="Agregar bloque de ${escapeHtml(course.name)}">
+          <button type="button" class="icon-btn add-slot-quick-btn" title="Añadir bloque" aria-label="Añadir bloque de ${escapeHtml(course.name)}">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </button>
           <button type="button" class="icon-btn edit-course-btn" title="Editar asignatura" aria-label="Editar ${escapeHtml(course.name)}">
@@ -317,22 +350,63 @@
         clearDragHighlight();
       });
 
+      // Botón + en barra lateral PC: abre el mismo modal con ruletas de Día y Bloque
       item.querySelector('.add-slot-quick-btn').addEventListener('click', e => {
         e.stopPropagation();
         openSlotModal({
           courseId: course.id,
           slotId: null,
-          day: 1,
+          dayId: 1,
           blockId: BLOCKS[0].id,
           span: 1,
           type: 'Cátedra',
           room: '',
-          showPositionPickers: true,
+          useWheels: true,
         });
       });
 
       item.querySelector('.edit-course-btn').addEventListener('click', e => {
         e.stopPropagation();
+        openCourseModal(course.id);
+      });
+
+      listEl.appendChild(item);
+    }
+  }
+
+  function renderManagerCourses() {
+    const listEl = document.getElementById('modalCourseList');
+    const emptyEl = document.getElementById('modalEmptyCourses');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+
+    if (!state.courses.length) {
+      if (emptyEl) emptyEl.hidden = false;
+      return;
+    }
+    if (emptyEl) emptyEl.hidden = true;
+
+    for (const course of state.courses) {
+      const slotCount = (course.slots || []).reduce((acc, s) => acc + (Number(s.span) || 1), 0);
+      const item = document.createElement('div');
+      item.className = 'course-item';
+
+      item.innerHTML = `
+        <span class="course-dot" style="background:${escapeHtml(course.color)}"></span>
+        <div class="course-item-info">
+          <div class="course-item-title">${escapeHtml(course.name)}</div>
+          ${course.professor ? `<div class="course-item-meta">${escapeHtml(course.professor)}</div>` : ''}
+          <div class="course-item-slots">${slotCount} ${slotCount === 1 ? 'bloque' : 'bloques'} en horario</div>
+        </div>
+        <div class="course-item-actions">
+          <button type="button" class="icon-btn edit-course-btn" title="Editar asignatura" aria-label="Editar ${escapeHtml(course.name)}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+          </button>
+        </div>
+      `;
+
+      item.querySelector('.edit-course-btn').addEventListener('click', () => {
+        closeCoursesManagerModal();
         openCourseModal(course.id);
       });
 
@@ -349,7 +423,7 @@
     board.style.setProperty('--block-height', `${BLOCK_HEIGHT}px`);
     board.style.gridTemplateColumns = `118px 76px repeat(${visibleDays.length}, minmax(0, 1fr))`;
 
-    // Fila 1: encabezados fijos
+    // Encabezados fijos
     const thHora = document.createElement('div');
     thHora.className = 'board-th';
     thHora.textContent = 'Hora';
@@ -410,15 +484,12 @@
       }
     }
 
-    let totalConflicts = 0;
-
     // Columnas de cada día
     for (const day of visibleDays) {
       const col = document.createElement('div');
       col.className = 'day-col';
       col.dataset.day = String(day.id);
 
-      // 8 celdas de fondo (drop targets)
       const cellEls = [];
       for (let idx = 0; idx < BLOCKS.length; idx++) {
         const blk = BLOCKS[idx];
@@ -432,7 +503,6 @@
           if (!dragPayload) return;
           e.preventDefault();
           e.dataTransfer.dropEffect = dragPayload.kind === 'slot' ? 'move' : 'copy';
-
           const course = state.courses.find(c => c.id === dragPayload.courseId);
           if (course) {
             const colors = getEventColors(course.color);
@@ -459,12 +529,12 @@
             openSlotModal({
               courseId: payload.courseId,
               slotId: null,
-              day: day.id,
+              dayId: day.id,
               blockId: blk.id,
               span: 1,
               type: 'Cátedra',
               room: '',
-              showPositionPickers: false,
+              useWheels: false,
             });
           } else if (payload.kind === 'slot') {
             const course = state.courses.find(c => c.id === payload.courseId);
@@ -483,9 +553,7 @@
         cellEls.push(cell);
       }
 
-      // Capa de eventos posicionados en esta columna
-      const { laidOut, conflicts } = layoutDayEvents(byDay.get(day.id));
-      totalConflicts += conflicts;
+      const laidOut = layoutDayEvents(byDay.get(day.id));
 
       for (const ev of laidOut) {
         const colors = getEventColors(ev.course.color);
@@ -518,7 +586,6 @@
           parts.push(`<div class="event-prof">${escapeHtml(ev.course.professor)}</div>`);
         }
 
-        // Contenido + esquina curva estilo widget iOS (ignorada al exportar PNG/imprimir)
         card.innerHTML = `
           <div class="event-content">${parts.join('')}</div>
           <div class="ios-resize-handle" data-html2canvas-ignore="true" title="Arrastra hacia abajo para extender a más bloques" aria-label="Extender bloque">
@@ -529,7 +596,6 @@
           </div>
         `;
 
-        // Arrastrar bloque existente para reubicarlo
         card.addEventListener('dragstart', e => {
           e.stopPropagation();
           dragPayload = { kind: 'slot', courseId: ev.course.id, slotId: ev.slot.id };
@@ -544,7 +610,6 @@
           clearDragHighlight();
         });
 
-        // Extender bloque hacia abajo con la marca curva estilo iOS
         const handle = card.querySelector('.ios-resize-handle');
         handle.addEventListener('pointerdown', e => {
           e.stopPropagation();
@@ -552,7 +617,6 @@
           startBlockResize(e, ev, card, cellEls, colors);
         });
 
-        // Clic para editar o eliminar
         card.addEventListener('click', e => {
           e.stopPropagation();
           if (suppressNextBlockClick) {
@@ -562,12 +626,12 @@
           openSlotModal({
             courseId: ev.course.id,
             slotId: ev.slot.id,
-            day: Number(ev.slot.day),
+            dayId: Number(ev.slot.day),
             blockId: ev.slot.blockId,
             span: ev.span,
             type: ev.slot.type || 'Cátedra',
             room: ev.slot.room || '',
-            showPositionPickers: true,
+            useWheels: true,
           });
         });
 
@@ -575,19 +639,6 @@
       }
 
       board.appendChild(col);
-    }
-
-    const badge = document.getElementById('conflictBadge');
-    if (badge) {
-      if (totalConflicts > 0) {
-        badge.hidden = false;
-        const textEl = document.getElementById('conflictText');
-        if (textEl) {
-          textEl.textContent = totalConflicts === 1 ? '1 tope de horario' : `${totalConflicts} topes de horario`;
-        }
-      } else {
-        badge.hidden = true;
-      }
     }
   }
 
@@ -610,11 +661,8 @@
       dayCells.forEach((cell, idx) => {
         const active = idx >= ev.startIdx && idx < ev.startIdx + span;
         cell.classList.toggle('resize-target', active);
-        if (active) {
-          cell.style.setProperty('--drop-bg', colors.bg);
-        } else {
-          cell.style.removeProperty('--drop-bg');
-        }
+        if (active) cell.style.setProperty('--drop-bg', colors.bg);
+        else cell.style.removeProperty('--drop-bg');
       });
     };
     highlightTargetCells(currentSpan);
@@ -702,7 +750,74 @@
   }
 
   /* ===========================
-     Modal 1: Asignatura (nombre, profesor, color)
+     Ruletas estilo iOS (Wheel Pickers)
+     =========================== */
+  function buildWheel(scrollerEl, items, selectedValue, onSelect) {
+    if (!scrollerEl) return;
+    scrollerEl.innerHTML = '';
+
+    items.forEach((item, idx) => {
+      const div = document.createElement('div');
+      div.className = 'wheel-item';
+      div.setAttribute('role', 'option');
+      div.dataset.value = String(item.value);
+      div.textContent = item.label;
+      div.addEventListener('click', () => {
+        scrollerEl.scrollTo({ top: idx * WHEEL_ITEM_H, behavior: 'smooth' });
+      });
+      scrollerEl.appendChild(div);
+    });
+
+    const updateVisuals = () => {
+      const rawIdx = scrollerEl.scrollTop / WHEEL_ITEM_H;
+      const clampedIdx = Math.max(0, Math.min(items.length - 1, Math.round(rawIdx)));
+      const children = scrollerEl.children;
+      for (let i = 0; i < children.length; i++) {
+        const dist = Math.abs(i - rawIdx);
+        const opacity = Math.max(0.16, 1 - dist * 0.36);
+        const scale = Math.max(0.84, 1.04 - dist * 0.09);
+        children[i].style.opacity = opacity.toFixed(2);
+        children[i].style.transform = `scale(${scale.toFixed(3)})`;
+        children[i].setAttribute('aria-selected', String(i === clampedIdx));
+      }
+      if (items[clampedIdx]) {
+        onSelect(items[clampedIdx].value);
+      }
+    };
+
+    scrollerEl.onscroll = updateVisuals;
+
+    // Rueda del mouse paso a paso en computador
+    scrollerEl.onwheel = e => {
+      e.preventDefault();
+      const dir = e.deltaY > 0 ? 1 : -1;
+      const currentIdx = Math.round(scrollerEl.scrollTop / WHEEL_ITEM_H);
+      const nextIdx = Math.max(0, Math.min(items.length - 1, currentIdx + dir));
+      scrollerEl.scrollTo({ top: nextIdx * WHEEL_ITEM_H, behavior: 'smooth' });
+    };
+
+    const startIdx = Math.max(0, items.findIndex(it => String(it.value) === String(selectedValue)));
+    requestAnimationFrame(() => {
+      scrollerEl.scrollTop = startIdx * WHEEL_ITEM_H;
+      updateVisuals();
+    });
+  }
+
+  /* ===========================
+     Modal 1: Gestor de Asignaturas
+     =========================== */
+  function openCoursesManagerModal() {
+    const modal = document.getElementById('coursesManagerModal');
+    if (modal) modal.hidden = false;
+  }
+
+  function closeCoursesManagerModal() {
+    const modal = document.getElementById('coursesManagerModal');
+    if (modal) modal.hidden = true;
+  }
+
+  /* ===========================
+     Modal 2: Crear / editar asignatura
      =========================== */
   function initColorSwatches() {
     const container = document.getElementById('colorSwatches');
@@ -798,7 +913,7 @@
         color: selectedColor,
         slots: [],
       });
-      showToast('Asignatura creada. Arrástrala a un bloque');
+      showToast('Asignatura creada');
     }
 
     saveState();
@@ -817,7 +932,7 @@
   }
 
   /* ===========================
-     Modal 2: Bloque (solo Sala y Tipo al soltar)
+     Modal 3: Añadir / editar bloque
      =========================== */
   function setSelectedSlotType(type) {
     selectedSlotType = type;
@@ -826,38 +941,85 @@
     });
   }
 
-  function openSlotModal({ courseId, slotId, day, blockId, span, type, room, showPositionPickers }) {
+  function updateSlotModalHeader(courseId) {
     const course = state.courses.find(c => c.id === courseId);
-    const modal = document.getElementById('slotModal');
-    if (!course || !modal) return;
-
-    const dayObj = DAYS.find(d => d.id === Number(day)) || DAYS[0];
-    const blkObj = BLOCKS.find(b => b.id === blockId) || BLOCKS[0];
-    const startIdx = BLOCK_INDEX.get(blkObj.id) ?? 0;
-    const clampedSpan = getClampedSpan(startIdx, span);
-
+    if (!course) return;
     document.getElementById('slotCourseDot').style.background = course.color;
-    document.getElementById('slotModalTitle').textContent = slotId ? 'Editar bloque' : 'Detalles del bloque';
     document.getElementById('slotCourseName').textContent = course.name;
-    document.getElementById('slotContextPill').textContent = `${dayObj.name} · Bloque ${blkObj.label} (${blkObj.time})`;
-    document.getElementById('slotCourseId').value = course.id;
+  }
+
+  function openSlotModal({ courseId, slotId, dayId, blockId, span, type, room, useWheels }) {
+    if (!state.courses.length) return;
+    const modal = document.getElementById('slotModal');
+    if (!modal) return;
+
+    const targetCourse = state.courses.find(c => c.id === courseId) || state.courses[0];
+    const visibleDays = getVisibleDays();
+    const validDay = visibleDays.find(d => d.id === Number(dayId)) || visibleDays[0];
+    const validBlk = BLOCKS.find(b => b.id === blockId) || BLOCKS[0];
+
+    slotModalState = {
+      originalCourseId: slotId ? targetCourse.id : null,
+      courseId: targetCourse.id,
+      slotId: slotId || null,
+      dayId: validDay.id,
+      blockId: validBlk.id,
+      span: Math.max(1, Number(span) || 1),
+      useWheels: Boolean(useWheels),
+    };
+
+    // Poblar selector de asignaturas
+    const courseSel = document.getElementById('slotCourseSelect');
+    courseSel.innerHTML = '';
+    for (const c of state.courses) {
+      courseSel.add(new Option(c.name, c.id));
+    }
+    courseSel.value = targetCourse.id;
+
+    updateSlotModalHeader(targetCourse.id);
+    document.getElementById('slotModalTitle').textContent = slotId ? 'Editar bloque' : 'Añadir bloque';
     document.getElementById('slotId').value = slotId || '';
     document.getElementById('slotRoomInput').value = room || '';
-    document.getElementById('slotDaySelect').value = String(dayObj.id);
-    document.getElementById('slotBlockSelect').value = blkObj.id;
-    const spanSel = document.getElementById('slotSpanSelect');
-    if (spanSel) spanSel.value = String(Math.min(4, clampedSpan));
     setSelectedSlotType(type || 'Cátedra');
 
-    document.getElementById('slotPositionRow').hidden = !showPositionPickers;
-    document.getElementById('slotContextPill').hidden = Boolean(showPositionPickers);
+    const contextPill = document.getElementById('slotContextPill');
+    const courseGroup = document.getElementById('slotCourseSelectGroup');
+    const wheelsSection = document.getElementById('slotWheelsSection');
+
+    if (useWheels) {
+      contextPill.hidden = true;
+      courseGroup.hidden = false;
+      wheelsSection.hidden = false;
+    } else {
+      contextPill.textContent = `${validDay.name} · Bloque ${validBlk.label} (${validBlk.time})`;
+      contextPill.hidden = false;
+      courseGroup.hidden = true;
+      wheelsSection.hidden = true;
+    }
+
     document.getElementById('deleteSlotBtn').hidden = !slotId;
     document.getElementById('saveSlotBtn').textContent = slotId ? 'Guardar cambios' : 'Agregar';
 
     modal.hidden = false;
+
+    if (useWheels) {
+      buildWheel(
+        document.getElementById('dayWheel'),
+        visibleDays.map(d => ({ value: d.id, label: d.name })),
+        validDay.id,
+        val => { slotModalState.dayId = Number(val); }
+      );
+      buildWheel(
+        document.getElementById('blockWheel'),
+        BLOCKS.map(b => ({ value: b.id, label: b.label })),
+        validBlk.id,
+        val => { slotModalState.blockId = String(val); }
+      );
+    }
+
     setTimeout(() => {
       const roomInput = document.getElementById('slotRoomInput');
-      if (roomInput) roomInput.focus();
+      if (roomInput && !useWheels) roomInput.focus();
     }, 40);
   }
 
@@ -868,37 +1030,52 @@
 
   function handleSaveSlot(e) {
     e.preventDefault();
-    const courseId = document.getElementById('slotCourseId').value;
-    const slotId = document.getElementById('slotId').value;
-    const day = Number(document.getElementById('slotDaySelect').value);
-    const blockId = document.getElementById('slotBlockSelect').value;
+    const courseId = slotModalState.useWheels
+      ? document.getElementById('slotCourseSelect').value
+      : slotModalState.courseId;
+    const slotId = slotModalState.slotId;
+    const day = Number(slotModalState.dayId);
+    const blockId = slotModalState.blockId;
     const startIdx = BLOCK_INDEX.get(blockId) ?? 0;
-    const rawSpan = Number((document.getElementById('slotSpanSelect') || {}).value) || 1;
-    const span = getClampedSpan(startIdx, rawSpan);
+    const span = getClampedSpan(startIdx, slotModalState.span);
     const room = document.getElementById('slotRoomInput').value.trim();
 
-    const course = state.courses.find(c => c.id === courseId);
-    if (!course) return;
-    if (!Array.isArray(course.slots)) course.slots = [];
-
-    if (day === 6) state.showSaturday = true;
+    const targetCourse = state.courses.find(c => c.id === courseId);
+    if (!targetCourse) return;
+    if (!Array.isArray(targetCourse.slots)) targetCourse.slots = [];
 
     if (slotId) {
-      const existing = course.slots.find(s => s.id === slotId);
-      if (existing) {
-        existing.day = day;
-        existing.blockId = blockId;
-        existing.span = span;
-        existing.type = selectedSlotType;
-        existing.room = room;
+      // Si el usuario cambió la asignatura al editar el bloque, moverlo de ramo
+      if (slotModalState.originalCourseId && slotModalState.originalCourseId !== courseId) {
+        const oldCourse = state.courses.find(c => c.id === slotModalState.originalCourseId);
+        if (oldCourse) {
+          oldCourse.slots = (oldCourse.slots || []).filter(s => s.id !== slotId);
+        }
+        targetCourse.slots.push({
+          id: slotId,
+          day,
+          blockId,
+          span,
+          type: selectedSlotType,
+          room,
+        });
+      } else {
+        const existing = targetCourse.slots.find(s => s.id === slotId);
+        if (existing) {
+          existing.day = day;
+          existing.blockId = blockId;
+          existing.span = span;
+          existing.type = selectedSlotType;
+          existing.room = room;
+        }
       }
       showToast('Bloque actualizado');
     } else {
-      course.slots.push({
+      targetCourse.slots.push({
         id: uid('s'),
         day,
         blockId,
-        span,
+        span: 1,
         type: selectedSlotType,
         room,
       });
@@ -911,8 +1088,8 @@
   }
 
   function handleDeleteSlot() {
-    const courseId = document.getElementById('slotCourseId').value;
-    const slotId = document.getElementById('slotId').value;
+    const courseId = slotModalState.originalCourseId || slotModalState.courseId;
+    const slotId = slotModalState.slotId;
     const course = state.courses.find(c => c.id === courseId);
     if (!course || !slotId) return;
     course.slots = (course.slots || []).filter(s => s.id !== slotId);
@@ -923,41 +1100,85 @@
   }
 
   /* ===========================
-     Exportar / Importar
+     Modal 4: Personalizar
      =========================== */
-  async function exportPng() {
+  function openCustomizeModal() {
+    const modal = document.getElementById('customizeModal');
+    if (modal) modal.hidden = false;
+  }
+
+  function closeCustomizeModal() {
+    const modal = document.getElementById('customizeModal');
+    if (modal) modal.hidden = true;
+  }
+
+  /* ===========================
+     Descargar imagen y Compartir
+     =========================== */
+  async function generateSchedulePngBlob() {
     const target = document.getElementById('scheduleExportArea');
     if (typeof window.html2canvas !== 'function') {
-      showToast('No se pudo cargar el exportador PNG. Usa PDF / Imprimir.');
-      return;
+      showToast('No se pudo cargar el generador de imágenes.');
+      return null;
     }
 
-    const btn = document.getElementById('exportPngBtn');
-    const prevText = btn.innerHTML;
-    btn.disabled = true;
-    btn.innerHTML = 'Generando...';
+    const canvas = await window.html2canvas(target, {
+      scale: 2,
+      backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--bg-surface').trim() || '#ffffff',
+      useCORS: true,
+      logging: false,
+    });
 
+    const safeName = (state.title || 'horario')
+      .toLowerCase()
+      .replace(/[^a-z0-9áéíóúñ_-]+/gi, '-')
+      .replace(/^-|-$/g, '');
+    const filename = `${safeName || 'horario'}.png`;
+
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    return { blob, filename, dataUrl: canvas.toDataURL('image/png') };
+  }
+
+  function triggerDownload(dataUrl, filename) {
+    const link = document.createElement('a');
+    link.download = filename;
+    link.href = dataUrl;
+    link.click();
+  }
+
+  async function handleExportImage(shouldShare) {
+    setShareMenuOpen(false);
+    showToast('Generando imagen...');
     try {
-      const canvas = await window.html2canvas(target, {
-        scale: 2,
-        backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--bg-surface').trim() || '#ffffff',
-        useCORS: true,
-        logging: false,
-      });
-      const link = document.createElement('a');
-      const safeName = (state.title || 'horario')
-        .toLowerCase()
-        .replace(/[^a-z0-9áéíóúñ_-]+/gi, '-')
-        .replace(/^-|-$/g, '');
-      link.download = `${safeName || 'horario'}.png`;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
-      showToast('Horario descargado en PNG');
+      const result = await generateSchedulePngBlob();
+      if (!result) return;
+
+      // Siempre descargar primero
+      triggerDownload(result.dataUrl, result.filename);
+
+      if (!shouldShare) {
+        showToast('Horario descargado como imagen');
+        return;
+      }
+
+      if (result.blob && navigator.share) {
+        const file = new File([result.blob], result.filename, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({
+              files: [file],
+              title: state.title || 'Mi Horario Universitario',
+            });
+            return;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+      }
+
+      showToast('Imagen descargada (compartir archivos no disponible en este navegador)');
     } catch {
-      showToast('Error al generar la imagen. Intenta con PDF / Imprimir.');
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = prevText;
+      showToast('Error al generar la imagen del horario');
     }
   }
 
@@ -1017,63 +1238,76 @@
   }
 
   /* ===========================
-     Inicialización
+     Eventos e inicialización
      =========================== */
-  function populateSelects() {
-    const daySel = document.getElementById('slotDaySelect');
-    if (daySel) {
-      daySel.innerHTML = '';
-      for (const d of DAYS) {
-        daySel.add(new Option(d.name, String(d.id)));
-      }
-    }
-
-    const blkSel = document.getElementById('slotBlockSelect');
-    if (blkSel) {
-      blkSel.innerHTML = '';
-      for (const b of BLOCKS) {
-        blkSel.add(new Option(`Bloque ${b.label} (${b.time})`, b.id));
-      }
-    }
-  }
-
   function bindEvents() {
     const on = (id, ev, fn) => {
       const el = document.getElementById(id);
       if (el) el.addEventListener(ev, fn);
     };
 
-    // Tabs sidebar
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab-btn').forEach(b => {
-          b.classList.remove('active');
-          b.setAttribute('aria-selected', 'false');
-        });
-        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-        btn.classList.add('active');
-        btn.setAttribute('aria-selected', 'true');
-        const panel = document.getElementById(`tab-${btn.dataset.tab}`);
-        if (panel) panel.classList.add('active');
+    // Menú lateral ☰
+    on('navToggleBtn', 'click', () => {
+      const drawer = document.getElementById('navDrawer');
+      setNavOpen(!(drawer && drawer.classList.contains('open')));
+    });
+    on('navBackdrop', 'click', () => setNavOpen(false));
+    on('openCustomizeBtn', 'click', () => {
+      setNavOpen(false);
+      openCustomizeModal();
+    });
+
+    // Botones centrales de la barra superior
+    on('openCoursesBtn', 'click', () => {
+      setNavOpen(false);
+      setShareMenuOpen(false);
+      openCoursesManagerModal();
+    });
+
+    on('openAddSlotBtn', 'click', () => {
+      if (!state.courses.length) return;
+      setNavOpen(false);
+      setShareMenuOpen(false);
+      openSlotModal({
+        courseId: state.courses[0].id,
+        slotId: null,
+        dayId: 1,
+        blockId: BLOCKS[0].id,
+        span: 1,
+        type: 'Cátedra',
+        room: '',
+        useWheels: true,
       });
     });
 
-    // Sidebar móvil
-    const sidebar = document.getElementById('sidebar');
-    const backdrop = document.getElementById('sidebarBackdrop');
-    const closeSidebar = () => {
-      if (sidebar) sidebar.classList.remove('open');
-      if (backdrop) backdrop.classList.remove('open');
-    };
-    on('openSidebarBtn', 'click', () => {
-      if (sidebar) sidebar.classList.add('open');
-      if (backdrop) backdrop.classList.add('open');
+    // Menú compartir
+    on('shareToggleBtn', 'click', e => {
+      e.stopPropagation();
+      const menu = document.getElementById('shareMenu');
+      setShareMenuOpen(menu ? menu.hidden : false);
     });
-    on('closeSidebarBtn', 'click', closeSidebar);
-    on('sidebarBackdrop', 'click', closeSidebar);
+    on('downloadPngOption', 'click', () => handleExportImage(false));
+    on('sharePngOption', 'click', () => handleExportImage(true));
+    document.addEventListener('click', e => {
+      const menu = document.getElementById('shareMenu');
+      const toggle = document.getElementById('shareToggleBtn');
+      if (menu && !menu.hidden && !menu.contains(e.target) && (!toggle || !toggle.contains(e.target))) {
+        setShareMenuOpen(false);
+      }
+    });
 
-    // Modal de asignatura
-    on('addCourseBtn', 'click', () => openCourseModal());
+    // Modal Gestor de Asignaturas + botón rápido en sidebar PC
+    on('closeCoursesManagerBtn', 'click', closeCoursesManagerModal);
+    on('coursesManagerModal', 'click', e => {
+      if (e.target.id === 'coursesManagerModal') closeCoursesManagerModal();
+    });
+    on('addCourseBtn', 'click', () => {
+      closeCoursesManagerModal();
+      openCourseModal();
+    });
+    on('sidebarAddCourseBtn', 'click', () => openCourseModal());
+
+    // Modal Crear / editar asignatura
     on('closeModalBtn', 'click', closeCourseModal);
     on('cancelModalBtn', 'click', closeCourseModal);
     on('courseModal', 'click', e => {
@@ -1083,7 +1317,11 @@
     on('courseForm', 'submit', handleSaveCourse);
     on('deleteCourseBtn', 'click', handleDeleteCourse);
 
-    // Modal de bloque
+    // Modal Añadir / editar bloque
+    on('slotCourseSelect', 'change', e => {
+      slotModalState.courseId = e.target.value;
+      updateSlotModalHeader(e.target.value);
+    });
     on('closeSlotModalBtn', 'click', closeSlotModal);
     on('cancelSlotModalBtn', 'click', closeSlotModal);
     on('slotModal', 'click', e => {
@@ -1095,16 +1333,11 @@
     on('slotForm', 'submit', handleSaveSlot);
     on('deleteSlotBtn', 'click', handleDeleteSlot);
 
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') {
-        const slotModal = document.getElementById('slotModal');
-        const courseModal = document.getElementById('courseModal');
-        if (slotModal && !slotModal.hidden) closeSlotModal();
-        else if (courseModal && !courseModal.hidden) closeCourseModal();
-      }
+    // Modal Personalizar
+    on('closeCustomizeModalBtn', 'click', closeCustomizeModal);
+    on('customizeModal', 'click', e => {
+      if (e.target.id === 'customizeModal') closeCustomizeModal();
     });
-
-    // Personalización
     on('scheduleTitleInput', 'input', e => {
       state.title = e.target.value;
       saveState();
@@ -1115,7 +1348,6 @@
       saveState();
       render();
     });
-
     document.querySelectorAll('#themeSegmented button').forEach(btn => {
       btn.addEventListener('click', () => {
         state.theme = btn.dataset.theme;
@@ -1123,7 +1355,6 @@
         render();
       });
     });
-
     document.querySelectorAll('#cardStyleSegmented button').forEach(btn => {
       btn.addEventListener('click', () => {
         state.cardStyle = btn.dataset.style;
@@ -1146,7 +1377,6 @@
       });
     }
 
-    // Datos
     on('clearAllBtn', 'click', () => {
       if (!state.courses.length) return;
       if (confirm('¿Seguro que deseas borrar todas las asignaturas y bloques del horario?')) {
@@ -1156,18 +1386,31 @@
         showToast('Horario limpiado');
       }
     });
-
     on('exportJsonBtn', 'click', exportJson);
     on('importJsonInput', 'change', e => {
       importJson(e.target.files[0]);
       e.target.value = '';
     });
 
-    on('exportPngBtn', 'click', exportPng);
-    on('printBtn', 'click', () => window.print());
+    // Escape cierra lo que esté abierto
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      const shareMenu = document.getElementById('shareMenu');
+      const drawer = document.getElementById('navDrawer');
+      const slotModal = document.getElementById('slotModal');
+      const courseModal = document.getElementById('courseModal');
+      const mgrModal = document.getElementById('coursesManagerModal');
+      const custModal = document.getElementById('customizeModal');
+
+      if (shareMenu && !shareMenu.hidden) setShareMenuOpen(false);
+      else if (slotModal && !slotModal.hidden) closeSlotModal();
+      else if (courseModal && !courseModal.hidden) closeCourseModal();
+      else if (mgrModal && !mgrModal.hidden) closeCoursesManagerModal();
+      else if (custModal && !custModal.hidden) closeCustomizeModal();
+      else if (drawer && drawer.classList.contains('open')) setNavOpen(false);
+    });
   }
 
-  populateSelects();
   initColorSwatches();
   bindEvents();
   render();
