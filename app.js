@@ -48,7 +48,6 @@
     showSaturday: false,
     showType: true,
     showRoom: true,
-    showProfessor: true,
     courses: [],
   };
 
@@ -172,6 +171,15 @@
     const div = document.createElement('div');
     div.textContent = str ?? '';
     return div.innerHTML;
+  }
+
+  function formatProfessor(name) {
+    const clean = String(name || '').trim();
+    if (!clean) return '';
+    if (/^prof\.?\s+/i.test(clean)) {
+      return clean.replace(/^prof\.?\s+/i, 'Prof. ');
+    }
+    return `Prof. ${clean}`;
   }
 
   function getVisibleDays() {
@@ -332,6 +340,7 @@
 
     for (const course of state.courses) {
       const slotCount = (course.slots || []).reduce((acc, s) => acc + (Number(s.span) || 1), 0);
+      const profLabel = formatProfessor(course.professor);
       const item = document.createElement('div');
       item.className = 'course-item';
       item.draggable = true;
@@ -348,7 +357,7 @@
         <span class="course-dot" style="background:${escapeHtml(course.color)}"></span>
         <div class="course-item-info">
           <div class="course-item-title">${escapeHtml(course.name)}</div>
-          ${course.professor ? `<div class="course-item-meta">${escapeHtml(course.professor)}</div>` : ''}
+          ${profLabel ? `<div class="course-item-meta">${escapeHtml(profLabel)}</div>` : ''}
           <div class="course-item-slots">${slotCount} ${slotCount === 1 ? 'bloque' : 'bloques'}</div>
         </div>
         <div class="course-item-actions">
@@ -412,6 +421,7 @@
 
     for (const course of state.courses) {
       const slotCount = (course.slots || []).reduce((acc, s) => acc + (Number(s.span) || 1), 0);
+      const profLabel = formatProfessor(course.professor);
       const item = document.createElement('div');
       item.className = 'course-item';
 
@@ -419,7 +429,7 @@
         <span class="course-dot" style="background:${escapeHtml(course.color)}"></span>
         <div class="course-item-info">
           <div class="course-item-title">${escapeHtml(course.name)}</div>
-          ${course.professor ? `<div class="course-item-meta">${escapeHtml(course.professor)}</div>` : ''}
+          ${profLabel ? `<div class="course-item-meta">${escapeHtml(profLabel)}</div>` : ''}
           <div class="course-item-slots">${slotCount} ${slotCount === 1 ? 'bloque' : 'bloques'} en horario</div>
         </div>
         <div class="course-item-actions">
@@ -599,19 +609,18 @@
         card.style.setProperty('--ev-text', colors.text);
 
         const parts = [];
-        const showTypePill = state.showType && ev.slot.type;
-        const showRoomChip = state.showRoom && ev.slot.room;
-        if (showTypePill || showRoomChip) {
+        if (state.showType && ev.slot.type) {
           parts.push(`
             <div class="event-top-row">
-              ${showTypePill ? `<span class="event-type-badge">${escapeHtml(ev.slot.type)}</span>` : '<span></span>'}
-              ${showRoomChip ? `<span class="event-room-inline">Sala ${escapeHtml(ev.slot.room)}</span>` : ''}
+              <span class="event-type-badge">${escapeHtml(ev.slot.type)}</span>
             </div>
           `);
         }
         parts.push(`<div class="event-title">${escapeHtml(ev.course.name)}</div>`);
-        if (state.showProfessor && ev.course.professor) {
-          parts.push(`<div class="event-prof">${escapeHtml(ev.course.professor)}</div>`);
+        const rawRoom = String(ev.slot.room || '').trim();
+        if (state.showRoom && rawRoom) {
+          const roomLabel = /^sala\b/i.test(rawRoom) ? rawRoom : `Sala ${rawRoom}`;
+          parts.push(`<div class="event-room">${escapeHtml(roomLabel)}</div>`);
         }
 
         card.innerHTML = `
@@ -880,12 +889,13 @@
 
     const usedCourses = state.courses.filter(c => c.slots && c.slots.length > 0);
     for (const c of usedCourses) {
+      const profLabel = formatProfessor(c.professor);
       const item = document.createElement('div');
       item.className = 'legend-item';
       item.innerHTML = `
         <span class="legend-dot" style="background:${escapeHtml(c.color)}"></span>
         <span class="legend-name">${escapeHtml(c.name)}</span>
-        ${c.professor ? `<span>· ${escapeHtml(c.professor)}</span>` : ''}
+        ${profLabel ? `<span>· ${escapeHtml(profLabel)}</span>` : ''}
       `;
       legend.appendChild(item);
     }
@@ -900,7 +910,6 @@
     setChk('showSaturday', state.showSaturday);
     setChk('optShowType', state.showType);
     setChk('optShowRoom', state.showRoom);
-    setChk('optShowProfessor', state.showProfessor);
 
     document.querySelectorAll('#themeSegmented button').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.theme === state.theme);
@@ -1733,7 +1742,6 @@
       showSaturday: 'showSaturday',
       optShowType: 'showType',
       optShowRoom: 'showRoom',
-      optShowProfessor: 'showProfessor',
     };
     for (const [elId, key] of Object.entries(toggleMap)) {
       on(elId, 'change', e => {

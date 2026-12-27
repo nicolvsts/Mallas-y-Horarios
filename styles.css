@@ -955,7 +955,7 @@ label.btn,
 .event-top-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 5px;
   flex-shrink: 0;
   min-width: 0;
@@ -970,16 +970,6 @@ label.btn,
   line-height: 1.25;
   white-space: nowrap;
   flex-shrink: 0;
-}
-
-.event-room-inline {
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.25;
-  opacity: 0.9;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .event-block.style-solid .event-type-badge {
@@ -1026,10 +1016,11 @@ label.btn,
   word-break: break-word;
 }
 
-.event-prof {
-  font-size: 10.5px;
+.event-room {
+  font-size: 11px;
+  font-weight: 600;
   line-height: 1.28;
-  opacity: 0.85;
+  opacity: 0.9;
   flex-shrink: 0;
   white-space: nowrap;
   overflow: hidden;
