@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mi Horario Universitario — Creador de Cronogramas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Barra lateral -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="3" />
+              <line x1="16" y1="2" x2="16" y2="6" />
+              <line x1="8" y1="2" x2="8" y2="6" />
+              <line x1="3" y1="10" x2="21" y2="10" />
+              <path d="M8 14h2v2H8z" fill="currentColor" stroke="none" />
+              <path d="M14 14h2v2h-2z" fill="currentColor" stroke="none" />
+            </svg>
+          </div>
+          <div>
+            <h1>Horario Uni</h1>
+            <span class="brand-sub">Creador de cronogramas</span>
+          </div>
+        </div>
+        <button class="icon-btn mobile-close" id="closeSidebarBtn" title="Cerrar panel" aria-label="Cerrar panel">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="sidebar-actions">
+        <button class="btn btn-primary btn-block" id="addCourseBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Nueva asignatura
+        </button>
+      </div>
+
+      <!-- Pestañas del sidebar -->
+      <div class="sidebar-tabs" role="tablist">
+        <button class="tab-btn active" data-tab="courses" role="tab" aria-selected="true">Asignaturas</button>
+        <button class="tab-btn" data-tab="customize" role="tab" aria-selected="false">Diseño</button>
+      </div>
+
+      <!-- Lista de asignaturas -->
+      <div class="sidebar-content tab-panel active" id="tab-courses">
+        <div class="course-list" id="courseList"></div>
+        <div class="empty-courses" id="emptyCourses" hidden>
+          <p>Aún no tienes asignaturas agregadas.</p>
+          <button class="btn btn-ghost btn-sm" id="loadSampleBtnEmpty">Cargar horario de ejemplo</button>
+        </div>
+      </div>
+
+      <!-- Personalización -->
+      <div class="sidebar-content tab-panel" id="tab-customize">
+        <div class="control-group">
+          <label for="scheduleTitleInput">Título del horario</label>
+          <input type="text" id="scheduleTitleInput" class="input" placeholder="Ej: Semestre 2027-1" maxlength="60" />
+        </div>
+
+        <div class="control-group">
+          <label for="scheduleSubtitleInput">Subtítulo (opcional)</label>
+          <input type="text" id="scheduleSubtitleInput" class="input" placeholder="Ej: Ingeniería Civil · Campus Central" maxlength="80" />
+        </div>
+
+        <div class="control-group">
+          <label>Tema visual</label>
+          <div class="segmented" id="themeSegmented">
+            <button type="button" data-theme="light" class="active">Claro</button>
+            <button type="button" data-theme="pastel">Pastel</button>
+            <button type="button" data-theme="dark">Oscuro</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label>Estilo de tarjetas</label>
+          <div class="segmented" id="cardStyleSegmented">
+            <button type="button" data-style="soft" class="active">Suave</button>
+            <button type="button" data-style="border">Borde</button>
+            <button type="button" data-style="solid">Sólido</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label>Días visibles</label>
+          <div class="checkbox-row">
+            <label class="switch-label">
+              <input type="checkbox" id="showSaturday" />
+              <span>Incluir Sábado</span>
+            </label>
+            <label class="switch-label">
+              <input type="checkbox" id="showSunday" />
+              <span>Incluir Domingo</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label>Rango horario</label>
+          <div class="range-row">
+            <select id="startHourSelect" class="input"></select>
+            <span class="range-sep">a</span>
+            <select id="endHourSelect" class="input"></select>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label>Mostrar en cada bloque</label>
+          <div class="checkbox-row">
+            <label class="switch-label"><input type="checkbox" id="optShowTime" checked /><span>Horario</span></label>
+            <label class="switch-label"><input type="checkbox" id="optShowRoom" checked /><span>Sala</span></label>
+            <label class="switch-label"><input type="checkbox" id="optShowSection" checked /><span>Paralelo</span></label>
+            <label class="switch-label"><input type="checkbox" id="optShowProfessor" checked /><span>Profesor</span></label>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="control-group">
+          <label>Datos y respaldo</label>
+          <div class="btn-stack">
+            <button type="button" class="btn btn-secondary btn-sm" id="loadSampleBtn">Cargar ejemplo</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="exportJsonBtn">Exportar JSON</button>
+            <label class="btn btn-secondary btn-sm file-btn">
+              Importar JSON
+              <input type="file" id="importJsonInput" accept="application/json" hidden />
+            </label>
+            <button type="button" class="btn btn-danger-ghost btn-sm" id="clearAllBtn">Borrar todo</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <span id="summaryStats">0 asignaturas · 0 bloques</span>
+      </div>
+    </aside>
+
+    <!-- Backdrop móvil -->
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- Área principal -->
+    <main class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-menu" id="openSidebarBtn" title="Abrir menú" aria-label="Abrir menú">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="conflict-badge" id="conflictBadge" hidden>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span id="conflictText">Tope de horario</span>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button class="btn btn-secondary btn-sm" id="printBtn" title="Imprimir o guardar como PDF">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            <span class="hide-xs">PDF / Imprimir</span>
+          </button>
+          <button class="btn btn-primary btn-sm" id="exportPngBtn" title="Descargar imagen PNG">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Descargar PNG</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Tarjeta exportable del horario -->
+      <div class="canvas-wrapper">
+        <section class="schedule-card" id="scheduleExportArea">
+          <div class="schedule-header">
+            <div>
+              <h2 class="schedule-title" id="displayTitle">Mi Horario Universitario</h2>
+              <p class="schedule-subtitle" id="displaySubtitle">Semestre 2027-1</p>
+            </div>
+            <div class="schedule-meta" id="scheduleMeta"></div>
+          </div>
+
+          <div class="schedule-scroll">
+            <div class="schedule-grid" id="scheduleGrid"></div>
+          </div>
+
+          <div class="schedule-legend" id="scheduleLegend"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal para crear/editar asignatura -->
+  <div class="modal-overlay" id="courseModal" hidden aria-modal="true" role="dialog" aria-labelledby="modalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalTitle">Nueva asignatura</h3>
+        <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Cerrar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <form id="courseForm" class="modal-body">
+        <input type="hidden" id="courseId" />
+
+        <div class="form-row two-col">
+          <div class="control-group span-2">
+            <label for="courseName">Nombre de la asignatura *</label>
+            <input type="text" id="courseName" class="input" placeholder="Ej: Cálculo Diferencial" required maxlength="80" />
+          </div>
+        </div>
+
+        <div class="form-row two-col">
+          <div class="control-group">
+            <label for="courseSection">Paralelo / Sección</label>
+            <input type="text" id="courseSection" class="input" placeholder="Ej: 1 o P-02" maxlength="20" />
+          </div>
+          <div class="control-group">
+            <label for="courseRoom">Sala (por defecto)</label>
+            <input type="text" id="courseRoom" class="input" placeholder="Ej: B-204" maxlength="30" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="control-group">
+            <label for="courseProfessor">Nombre del profesor</label>
+            <input type="text" id="courseProfessor" class="input" placeholder="Ej: Prof. María González" maxlength="80" />
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label>Color de la asignatura</label>
+          <div class="color-picker-row">
+            <div class="color-swatches" id="colorSwatches"></div>
+            <input type="color" id="courseCustomColor" class="custom-color-input" title="Elegir color personalizado" />
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="slots-header">
+          <label>Bloques horarios *</label>
+          <button type="button" class="btn btn-ghost btn-sm" id="addSlotBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Agregar otro bloque
+          </button>
+        </div>
+
+        <div class="slots-container" id="slotsContainer"></div>
+
+        <p class="form-error" id="formError" hidden></p>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-danger-ghost" id="deleteCourseBtn" hidden>Eliminar asignatura</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-secondary" id="cancelModalBtn">Cancelar</button>
+            <button type="submit" class="btn btn-primary">Guardar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast de notificaciones -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Librería para exportar a PNG (opcional, con CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>
