@@ -219,6 +219,13 @@ button, input, select {
 }
 
 /* Lista de asignaturas en sidebar */
+.drag-hint {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
 .course-list {
   display: flex;
   flex-direction: column;
@@ -227,14 +234,24 @@ button, input, select {
 
 .course-item {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 11px;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 10px;
   border-radius: var(--radius-md);
   background: var(--bg-subtle);
   border: 1px solid transparent;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  cursor: grab;
+  user-select: none;
+  transition: background 0.15s, border-color 0.15s, transform 0.12s, opacity 0.15s;
+}
+
+.course-item:active {
+  cursor: grabbing;
+}
+
+.course-item.dragging {
+  opacity: 0.45;
+  transform: scale(0.98);
 }
 
 .course-item:hover {
@@ -242,12 +259,19 @@ button, input, select {
   border-color: var(--border-strong);
 }
 
+.drag-grip {
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
 .course-dot {
   width: 11px;
   height: 11px;
   border-radius: 50%;
   flex-shrink: 0;
-  margin-top: 4px;
 }
 
 .course-item-info {
@@ -268,26 +292,47 @@ button, input, select {
   font-size: 11.5px;
   color: var(--text-secondary);
   margin-top: 2px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .course-item-slots {
   font-size: 11px;
   color: var(--text-muted);
-  margin-top: 4px;
+  margin-top: 3px;
+}
+
+.course-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.course-item-actions .icon-btn {
+  width: 28px;
+  height: 28px;
 }
 
 .empty-courses {
   text-align: center;
-  padding: 28px 12px;
-  color: var(--text-muted);
+  padding: 30px 14px;
+  color: var(--text-secondary);
   font-size: 13px;
 }
 
 .empty-courses p {
-  margin: 0 0 12px;
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.empty-courses .empty-sub {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.45;
+  margin: 0;
 }
 
 /* Controles */
@@ -654,30 +699,75 @@ button, input, select {
     linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px),
     linear-gradient(to bottom, transparent calc(50% - 0.5px), var(--grid-half-line) calc(50% - 0.5px), var(--grid-half-line) calc(50% + 0.5px), transparent calc(50% + 0.5px));
   background-size: 100% var(--hour-height);
-  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.day-col.drag-over {
+  background-color: var(--primary-soft);
 }
 
 .day-col:last-child {
   border-right: none;
 }
 
+/* Vista previa al arrastrar sobre un bloque */
+.drop-preview {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  border-radius: 10px;
+  border: 2px dashed var(--preview-color, var(--primary));
+  background: var(--preview-bg, var(--primary-soft));
+  color: var(--text-main);
+  padding: 5px 8px;
+  pointer-events: none;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.drop-preview-time {
+  font-size: 10px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.drop-preview-title {
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Bloques de asignatura */
 .event-block {
   position: absolute;
   border-radius: 10px;
-  padding: 6px 8px;
+  padding: 6px 8px 10px;
   overflow: hidden;
-  cursor: pointer;
+  cursor: grab;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease, opacity 0.12s ease;
   z-index: 2;
   user-select: none;
 }
 
+.event-block:active {
+  cursor: grabbing;
+}
+
+.event-block.dragging {
+  opacity: 0.4;
+}
+
 .event-block:hover {
-  transform: scale(1.015);
+  transform: scale(1.012);
   z-index: 10;
   box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.25);
 }
@@ -685,6 +775,61 @@ button, input, select {
 .event-block.has-conflict {
   outline: 2px dashed var(--warning);
   outline-offset: -2px;
+}
+
+/* Manejador inferior para estirar/acortar duración */
+.resize-handle {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 9px;
+  cursor: ns-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.resize-handle::after {
+  content: '';
+  width: 24px;
+  height: 3px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.event-block:hover .resize-handle::after {
+  opacity: 0.4;
+}
+
+.event-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.event-type-badge {
+  font-size: 9.2px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.11);
+  line-height: 1.3;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.event-block.style-solid .event-type-badge {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+[data-theme="dark"] .event-block.style-soft .event-type-badge,
+[data-theme="dark"] .event-block.style-border .event-type-badge {
+  background: rgba(255, 255, 255, 0.14);
 }
 
 /* Estilos de tarjeta */
@@ -820,6 +965,33 @@ button, input, select {
   flex-direction: column;
   overflow: hidden;
   animation: modalIn 0.16s ease-out;
+}
+
+.modal.modal-sm {
+  max-width: 430px;
+}
+
+.slot-modal-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.slot-modal-sub {
+  display: block;
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 1px;
+}
+
+.slot-time-summary {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  gap: 10px;
+}
+
+.slot-time-summary .control-group {
+  margin-bottom: 4px;
 }
 
 @keyframes modalIn {

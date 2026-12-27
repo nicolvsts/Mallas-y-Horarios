@@ -247,136 +247,136 @@
 
     board.innerHTML = '';
 
-    const totalYears = Math.ceil(data.totalSemesters / 2);
+    const totalSemesters = data.totalSemesters;
+    const totalRows = data.totalRows || 6;
+    const totalYears = Math.ceil(totalSemesters / 2);
 
+    board.style.gridTemplateColumns = `repeat(${totalSemesters}, var(--card-width))`;
+    board.style.gridTemplateRows = `auto auto repeat(${totalRows}, minmax(120px, 1fr))`;
+
+    // Fila 1: encabezados de años
     for (let y = 1; y <= totalYears; y++) {
-      const yearGroup = document.createElement('div');
-      yearGroup.className = 'year-group';
-
+      const startCol = (y - 1) * 2 + 1;
+      const spanCols = Math.min(2, totalSemesters - startCol + 1);
       const yearHeader = document.createElement('div');
       yearHeader.className = 'year-header';
       yearHeader.textContent = `Año ${y}`;
-      yearGroup.appendChild(yearHeader);
+      yearHeader.style.gridColumn = `${startCol} / span ${spanCols}`;
+      yearHeader.style.gridRow = '1';
+      board.appendChild(yearHeader);
+    }
 
-      const semRow = document.createElement('div');
-      semRow.className = 'year-semesters';
+    // Fila 2: encabezados de semestres
+    for (let semNum = 1; semNum <= totalSemesters; semNum++) {
+      const semCourses = data.courses.filter(c => c.semester === semNum);
+      const semSct = semCourses.reduce((acc, c) => acc + c.sct, 0);
+      const semBtn = document.createElement('button');
+      semBtn.type = 'button';
+      semBtn.className = 'semester-header';
+      semBtn.title = `Clic para marcar o desmarcar todo el Semestre ${ROMAN[semNum - 1]}`;
+      semBtn.style.gridColumn = String(semNum);
+      semBtn.style.gridRow = '2';
+      semBtn.innerHTML = `
+        <span class="sem-roman">${ROMAN[semNum - 1]}</span>
+        <span class="sem-meta">
+          <span>${semSct} SCT</span>
+          <span class="sem-parity">${semNum % 2 === 1 ? 'Impar' : 'Par'}</span>
+        </span>
+      `;
+      semBtn.addEventListener('click', () => toggleSemester(semNum));
+      board.appendChild(semBtn);
+    }
 
-      const semNumbers = [y * 2 - 1, y * 2].filter(n => n <= data.totalSemesters);
+    // Filas 3..N: asignaturas ubicadas en su (semestre, fila) exacta para mantener dependencias alineadas
+    for (const course of data.courses) {
+      const cat = data.categories[course.category];
+      const approved = approvedSet.has(course.sigla);
+      const unlocked = !approved && currentUnlocked.has(course.sigla);
+      const stateClass = approved
+        ? 'state-approved'
+        : unlocked
+          ? 'state-unlocked'
+          : 'state-locked';
 
-      for (const semNum of semNumbers) {
-        const semCourses = data.courses.filter(c => c.semester === semNum);
-        const semCol = document.createElement('div');
-        semCol.className = 'semester-col';
+      const dimmed = !matchesDictadoFilter(course, state.dictadoFilter);
 
-        const semSct = semCourses.reduce((acc, c) => acc + c.sct, 0);
-        const semBtn = document.createElement('button');
-        semBtn.type = 'button';
-        semBtn.className = 'semester-header';
-        semBtn.title = `Clic para marcar o desmarcar todo el Semestre ${ROMAN[semNum - 1]}`;
-        semBtn.innerHTML = `
-          <span class="sem-roman">${ROMAN[semNum - 1]}</span>
-          <span class="sem-meta">
-            <span>${semSct} SCT</span>
-            <span class="sem-parity">${semNum % 2 === 1 ? 'Impar' : 'Par'}</span>
-          </span>
-        `;
-        semBtn.addEventListener('click', () => toggleSemester(semNum));
-        semCol.appendChild(semBtn);
+      const card = document.createElement('div');
+      card.className = `course-card ${stateClass}${newlyUnlocked.has(course.sigla) ? ' just-unlocked' : ''}${dimmed ? ' filter-dimmed' : ''}`;
+      card.dataset.sigla = course.sigla;
+      card.style.setProperty('--cat-color', cat ? cat.color : '#3584cc');
+      card.style.gridColumn = String(course.semester);
+      card.style.gridRow = String((course.row || 1) + 2);
+      card.setAttribute('role', 'button');
+      card.setAttribute('tabindex', '0');
+      card.setAttribute(
+        'aria-label',
+        `${course.sigla} ${course.name}, ${course.sct} créditos SCT, se dicta en ${course.dictado}, estado: ${approved ? 'aprobado' : unlocked ? 'disponible' : 'bloqueado'}`
+      );
 
-        for (const course of semCourses) {
-          const cat = data.categories[course.category];
-          const approved = approvedSet.has(course.sigla);
-          const unlocked = !approved && currentUnlocked.has(course.sigla);
-          const stateClass = approved
-            ? 'state-approved'
-            : unlocked
-              ? 'state-unlocked'
-              : 'state-locked';
-
-          const dimmed = !matchesDictadoFilter(course, state.dictadoFilter);
-
-          const card = document.createElement('div');
-          card.className = `course-card ${stateClass}${newlyUnlocked.has(course.sigla) ? ' just-unlocked' : ''}${dimmed ? ' filter-dimmed' : ''}`;
-          card.dataset.sigla = course.sigla;
-          card.style.setProperty('--cat-color', cat ? cat.color : '#3584cc');
-          card.setAttribute('role', 'button');
-          card.setAttribute('tabindex', '0');
-          card.setAttribute(
-            'aria-label',
-            `${course.sigla} ${course.name}, ${course.sct} créditos SCT, se dicta en ${course.dictado}, estado: ${approved ? 'aprobado' : unlocked ? 'disponible' : 'bloqueado'}`
+      // Círculos de prerrequisitos (y correquisitos)
+      const prereqHtmlParts = [];
+      course.prereqGroups.forEach((group, gIdx) => {
+        if (gIdx > 0) prereqHtmlParts.push('<span class="prereq-or">ó</span>');
+        group.forEach(reqSigla => {
+          const reqCourse = bySigla.get(reqSigla);
+          if (!reqCourse) return;
+          const reqCat = data.categories[reqCourse.category];
+          const isMet = approvedSet.has(reqSigla);
+          prereqHtmlParts.push(
+            `<span class="prereq-dot${isMet ? ' met' : ''}" style="background:${reqCat ? reqCat.color : '#555'}" title="Prerrequisito: ${escapeHtml(reqCourse.sigla)} - ${escapeHtml(reqCourse.name)}">${reqCourse.num}</span>`
           );
-
-          // Círculos de prerrequisitos (y correquisitos)
-          const prereqHtmlParts = [];
-          course.prereqGroups.forEach((group, gIdx) => {
-            if (gIdx > 0) prereqHtmlParts.push('<span class="prereq-or">ó</span>');
-            group.forEach(reqSigla => {
-              const reqCourse = bySigla.get(reqSigla);
-              if (!reqCourse) return;
-              const reqCat = data.categories[reqCourse.category];
-              const isMet = approvedSet.has(reqSigla);
-              prereqHtmlParts.push(
-                `<span class="prereq-dot${isMet ? ' met' : ''}" style="background:${reqCat ? reqCat.color : '#555'}" title="Prerrequisito: ${escapeHtml(reqCourse.sigla)} - ${escapeHtml(reqCourse.name)}">${reqCourse.num}</span>`
-              );
-            });
-          });
-          for (const coSigla of course.coreqs || []) {
-            const coCourse = bySigla.get(coSigla);
-            if (!coCourse) continue;
-            const coCat = data.categories[coCourse.category];
-            const isMet = approvedSet.has(coSigla);
-            prereqHtmlParts.push(
-              `<span class="prereq-dot is-coreq${isMet ? ' met' : ''}" style="background:${coCat ? coCat.color : '#555'}" title="Correquisito: ${escapeHtml(coCourse.sigla)} - ${escapeHtml(coCourse.name)}">${coCourse.num}</span>`
-            );
-          }
-
-          const creditsVal = getCourseCredits(course);
-          const dictadoClass = ['Impar', 'Par', 'Ambos'].includes(course.dictado)
-            ? `dictado-${course.dictado}`
-            : '';
-
-          card.innerHTML = `
-            <div class="card-head">
-              <span class="card-sigla">${escapeHtml(course.sigla)}</span>
-              <span class="card-head-right">
-                ${approved ? '<span class="card-check" title="Aprobado">✓</span>' : ''}
-                <span class="card-num">${course.num}</span>
-                <button type="button" class="card-info-btn" title="Ver programa y requisitos" aria-label="Información de ${escapeHtml(course.name)}">i</button>
-              </span>
-            </div>
-            <div class="card-body">
-              <div class="card-name">${escapeHtml(course.name)}</div>
-              <span class="dictado-badge ${dictadoClass}" title="Semestre en que se imparte: ${escapeHtml(course.dictado)}">${escapeHtml(shortDictadoLabel(course.dictado))}</span>
-            </div>
-            <div class="card-foot">
-              <div class="prereq-dots">${prereqHtmlParts.join('')}</div>
-              <span class="credit-box" title="${state.creditSystem === 'usm' ? 'Créditos UTFSM' : 'Créditos SCT'}">${creditsVal}</span>
-            </div>
-          `;
-
-          card.querySelector('.card-info-btn').addEventListener('click', e => {
-            e.stopPropagation();
-            openDetailModal(course);
-          });
-
-          card.addEventListener('click', () => toggleCourse(course.sigla));
-          card.addEventListener('keydown', e => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              toggleCourse(course.sigla);
-            }
-          });
-          card.addEventListener('mouseenter', () => highlightRelations(course.sigla));
-          card.addEventListener('mouseleave', clearRelations);
-
-          semCol.appendChild(card);
-        }
-
-        semRow.appendChild(semCol);
+        });
+      });
+      for (const coSigla of course.coreqs || []) {
+        const coCourse = bySigla.get(coSigla);
+        if (!coCourse) continue;
+        const coCat = data.categories[coCourse.category];
+        const isMet = approvedSet.has(coSigla);
+        prereqHtmlParts.push(
+          `<span class="prereq-dot is-coreq${isMet ? ' met' : ''}" style="background:${coCat ? coCat.color : '#555'}" title="Correquisito: ${escapeHtml(coCourse.sigla)} - ${escapeHtml(coCourse.name)}">${coCourse.num}</span>`
+        );
       }
 
-      yearGroup.appendChild(semRow);
-      board.appendChild(yearGroup);
+      const creditsVal = getCourseCredits(course);
+      const dictadoClass = ['Impar', 'Par', 'Ambos'].includes(course.dictado)
+        ? `dictado-${course.dictado}`
+        : '';
+
+      card.innerHTML = `
+        <div class="card-head">
+          <span class="card-sigla">${escapeHtml(course.sigla)}</span>
+          <span class="card-head-right">
+            ${approved ? '<span class="card-check" title="Aprobado">✓</span>' : ''}
+            <span class="card-num">${course.num}</span>
+            <button type="button" class="card-info-btn" title="Ver programa y requisitos" aria-label="Información de ${escapeHtml(course.name)}">i</button>
+          </span>
+        </div>
+        <div class="card-body">
+          <div class="card-name">${escapeHtml(course.name)}</div>
+          <span class="dictado-badge ${dictadoClass}" title="Semestre en que se imparte: ${escapeHtml(course.dictado)}">${escapeHtml(shortDictadoLabel(course.dictado))}</span>
+        </div>
+        <div class="card-foot">
+          <div class="prereq-dots">${prereqHtmlParts.join('')}</div>
+          <span class="credit-box" title="${state.creditSystem === 'usm' ? 'Créditos UTFSM' : 'Créditos SCT'}">${creditsVal}</span>
+        </div>
+      `;
+
+      card.querySelector('.card-info-btn').addEventListener('click', e => {
+        e.stopPropagation();
+        openDetailModal(course);
+      });
+
+      card.addEventListener('click', () => toggleCourse(course.sigla));
+      card.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleCourse(course.sigla);
+        }
+      });
+      card.addEventListener('mouseenter', () => highlightRelations(course.sigla));
+      card.addEventListener('mouseleave', clearRelations);
+
+      board.appendChild(card);
     }
 
     renderStats(approvedSet, currentUnlocked);

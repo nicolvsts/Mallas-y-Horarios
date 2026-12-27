@@ -163,19 +163,14 @@ button {
   padding: 4px 2px 14px;
 }
 
-/* Tablero horizontal de años y semestres */
+/* Tablero horizontal de años, semestres y filas alineadas */
 .malla-board {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  display: grid;
+  column-gap: 8px;
+  row-gap: 7px;
   width: max-content;
   margin: 0 auto;
-}
-
-.year-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: stretch;
 }
 
 .year-header {
@@ -190,21 +185,8 @@ button {
   letter-spacing: 0.01em;
 }
 
-.year-semesters {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-}
-
-.semester-col {
-  width: var(--card-width);
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
 .semester-header {
-  width: 100%;
+  width: var(--card-width);
   border: 1px solid transparent;
   background: var(--sem-bg);
   color: var(--text);
@@ -252,8 +234,8 @@ button {
    =========================== */
 .course-card {
   position: relative;
-  width: var(--card-width);
-  min-height: 118px;
+  width: 100%;
+  align-self: stretch;
   border-radius: 5px;
   overflow: hidden;
   display: flex;
