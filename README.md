@@ -1,31 +1,18 @@
-# Horario Uni — Creador de Horarios Universitarios
+# Mallas y Horarios
 
-Aplicación web estática (HTML, CSS y JavaScript puro) para crear horarios universitarios estilo cronograma, lista para publicarse gratis en **GitHub Pages**.
+Aplicación web estática (HTML, CSS y JavaScript puro) pensada para estudiantes universitarios, lista para GitHub Pages.
 
-## Características
+## Secciones
 
-- Agregar asignaturas con **nombre**, **sala**, **paralelo**, **profesor** y **color**.
-- Múltiples bloques horarios por asignatura (ideal para ramos que se dictan varios días a la semana, incluso en salas distintas).
-- Hacer clic en cualquier espacio vacío de la grilla para agregar una clase en ese día y hora.
-- Detección automática de **topes de horario**.
-- 3 temas visuales (**Claro**, **Pastel** y **Oscuro**) y 3 estilos de tarjetas (**Suave**, **Borde** y **Sólido**).
-- Rango horario configurable y días opcionales (Sábado y Domingo).
-- Guardado automático en `localStorage` + exportar/importar respaldo en **JSON**.
-- Exportar el horario como **imagen PNG** o **PDF / Imprimir**.
+1. **Inicio** (`index.html`) — Menú principal con acceso a las herramientas.
+2. **Malla Interactiva** (`malla.html`) — Plan de estudios de **Ingeniería Civil — Plan 1115 (UTFSM)** organizado horizontalmente por años y semestres (I a XII):
+   - Muestra en cada ramo su sigla, nombre, si se imparte en semestre **Impar**, **Par** o **Ambos**, prerrequisitos y créditos (**SCT** / **UTFSM**).
+   - Los ramos bloqueados se muestran opacos; al marcar ramos aprobados se iluminan automáticamente los que se desbloquean.
+   - Modal de detalle por asignatura con descripción, horas, requisitos y equivalencias.
+   - Filtro visual por dictado (*Todos / Impar / Par*) y progreso guardado en `localStorage`.
+3. **Mi horario** (`horario.html`) — Creador de cronogramas semanales con asignaturas, paralelos, salas, profesores, temas visuales, detección de topes y exportación a PNG / PDF / JSON.
+4. **Calcular promedios** — Próximamente.
 
-## Cómo subirla a GitHub Pages
+## Sitio publicado
 
-1. Crea un repositorio nuevo en GitHub (por ejemplo `horario-uni`).
-2. Sube los archivos `index.html`, `styles.css`, `app.js` y `README.md` a la rama `main`:
-   ```bash
-   git init
-   git add .
-   git commit -m "Primera versión del creador de horarios"
-   git branch -M main
-   git remote add origin https://github.com/TU-USUARIO/horario-uni.git
-   git push -u origin main
-   ```
-3. En tu repositorio de GitHub ve a **Settings → Pages**.
-4. En **Build and deployment → Source**, elige **Deploy from a branch**.
-5. Selecciona la rama **`main`** y carpeta **`/ (root)`**, luego haz clic en **Save**.
-6. En 1–2 minutos tu app estará en línea en `https://TU-USUARIO.github.io/horario-uni/`.
+https://nicolvsts.github.io/Mallas-y-Horarios/

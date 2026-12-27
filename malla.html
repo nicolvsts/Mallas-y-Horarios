@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Malla Interactiva — Ingeniería Civil (Plan 1115)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="malla.css" />
+</head>
+<body>
+  <header class="malla-topbar">
+    <div class="topbar-left">
+      <a href="index.html" class="nav-btn" title="Volver a la página de inicio">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        <span>Inicio</span>
+      </a>
+      <div class="title-block">
+        <h1 id="careerTitle">Malla Interactiva — Ingeniería Civil</h1>
+        <span class="subtitle" id="careerSubtitle">Plan 1115 · Casa Central Valparaíso · UTFSM</span>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <div class="dictado-filter" role="group" aria-label="Resaltar por semestre de dictado">
+        <span class="filter-label">Dictado:</span>
+        <button type="button" class="filter-btn active" data-filter="all">Todos</button>
+        <button type="button" class="filter-btn" data-filter="Impar">Impar</button>
+        <button type="button" class="filter-btn" data-filter="Par">Par</button>
+      </div>
+      <a href="horario.html" class="nav-btn nav-btn-accent">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <span>Mi horario</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="malla-main">
+    <p class="malla-hint">
+      Haz clic en un ramo para marcarlo como <strong>aprobado</strong> y ver cuáles se <strong>iluminan al desbloquearse</strong>. Haz clic en el número de semestre para marcar/desmarcar el semestre completo, o en <strong>i</strong> para ver el programa y requisitos.
+    </p>
+
+    <div class="malla-scroll-container">
+      <div class="malla-board" id="mallaBoard"></div>
+    </div>
+
+    <!-- Leyenda de departamentos y estados -->
+    <section class="malla-footer">
+      <div class="legend-row" id="categoryLegend"></div>
+
+      <div class="state-legend">
+        <span class="state-pill"><span class="state-swatch swatch-locked"></span>Opaco: bloqueado</span>
+        <span class="state-pill"><span class="state-swatch swatch-unlocked"></span>Iluminado: disponible</span>
+        <span class="state-pill"><span class="state-swatch swatch-approved">✓</span>Aprobado</span>
+      </div>
+
+      <div class="stats-panel">
+        <div class="credit-system-label" id="creditSystemLabel">Mostrando créditos SCT</div>
+        <div class="progress-text" id="progressText">Créditos aprobados: 0 / 340 (0%) · Ramos: 0 / 58 (0%)</div>
+        <div class="progress-bar-track" aria-hidden="true">
+          <div class="progress-bar-fill" id="progressBarFill"></div>
+        </div>
+        <div class="unlocked-summary" id="unlockedSummary"></div>
+      </div>
+
+      <div class="footer-actions">
+        <button type="button" class="action-btn action-btn-secondary" id="clearApprovedBtn">Limpiar ramos aprobados</button>
+        <button type="button" class="action-btn action-btn-primary" id="toggleCreditsBtn">Cambiar sistema de créditos</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal de detalle de asignatura -->
+  <div class="modal-overlay" id="detailModal" hidden aria-modal="true" role="dialog" aria-labelledby="detailTitle">
+    <div class="modal">
+      <div class="modal-header" id="detailHeader">
+        <div>
+          <span class="detail-sigla" id="detailSigla"></span>
+          <h2 id="detailTitle"></h2>
+        </div>
+        <button type="button" class="close-btn" id="closeDetailBtn" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-body" id="detailBody"></div>
+    </div>
+  </div>
+
+  <script src="malla-data.js" defer></script>
+  <script src="malla.js" defer></script>
+</body>
+</html>

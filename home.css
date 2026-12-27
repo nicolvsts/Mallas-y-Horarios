@@ -1,0 +1,127 @@
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: #f4f5f8;
+  color: #181c25;
+  -webkit-font-smoothing: antialiased;
+}
+
+.home-shell {
+  min-height: 100vh;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 48px 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 32px;
+}
+
+.home-header {
+  text-align: center;
+}
+
+.home-header h1 {
+  margin: 0 0 8px;
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: #181c25;
+}
+
+.home-header p {
+  margin: 0;
+  font-size: 15px;
+  color: #5c6578;
+}
+
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.option-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 10px;
+  padding: 24px 22px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e4e7ee;
+  box-shadow: 0 4px 16px -6px rgba(15, 23, 42, 0.08);
+  text-decoration: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+}
+
+.option-card:not(.option-disabled):hover {
+  transform: translateY(-3px);
+  border-color: #c7d2fe;
+  box-shadow: 0 12px 26px -8px rgba(79, 70, 229, 0.18);
+}
+
+.option-card.option-disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.option-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
+}
+
+.icon-malla {
+  background: rgba(13, 148, 136, 0.12);
+  color: #0f766e;
+}
+
+.icon-horario {
+  background: rgba(79, 70, 229, 0.12);
+  color: #4f46e5;
+}
+
+.icon-promedios {
+  background: rgba(100, 116, 139, 0.14);
+  color: #475569;
+}
+
+.option-card h2 {
+  margin: 0;
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  color: #181c25;
+}
+
+.option-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #5c6578;
+}
+
+@media (max-width: 720px) {
+  .home-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .home-header h1 {
+    font-size: 26px;
+  }
+}
