@@ -417,13 +417,26 @@ label.btn,
 .course-item {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 10px 10px;
+  gap: 10px;
+  padding: 11px 13px;
   border-radius: var(--radius-md);
-  background: var(--bg-subtle);
-  border: 1px solid transparent;
+  background: var(--ev-bg, var(--bg-subtle));
+  border: 1px solid var(--ev-border, transparent);
+  color: var(--ev-text, var(--text-main));
+  cursor: pointer;
   user-select: none;
-  transition: background 0.15s, border-color 0.15s, transform 0.12s, opacity 0.15s;
+  transition: background 0.15s, border-color 0.15s, transform 0.12s, box-shadow 0.15s, opacity 0.15s, filter 0.15s;
+}
+
+.course-item.style-border {
+  border-left: 4px solid var(--ev-color, var(--primary));
+}
+
+.course-item.style-solid {
+  background: var(--ev-color, var(--primary));
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 3px 10px -2px rgba(15, 23, 42, 0.2);
 }
 
 .course-item[draggable="true"] {
@@ -440,16 +453,31 @@ label.btn,
 }
 
 .course-item:hover {
-  background: var(--bg-hover);
-  border-color: var(--border-strong);
+  border-color: var(--ev-color, var(--border-strong));
+  box-shadow: var(--shadow-sm);
+  filter: brightness(0.97);
+}
+
+[data-theme="dark"] .course-item:hover {
+  filter: brightness(1.12);
+}
+
+.course-item.style-solid:hover {
+  border-color: transparent;
+  filter: brightness(0.94);
+}
+
+.course-item:focus-visible {
+  outline: 2px solid var(--ev-color, var(--primary));
+  outline-offset: 2px;
 }
 
 .drag-grip {
-  color: var(--text-muted);
+  color: inherit;
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  opacity: 0.7;
+  opacity: 0.55;
 }
 
 .course-dot {
@@ -465,39 +493,23 @@ label.btn,
 }
 
 .course-item-title {
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-weight: 700;
   font-size: 13.5px;
-  color: var(--text-main);
+  color: inherit;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .course-item-meta {
-  font-size: 11.5px;
-  color: var(--text-secondary);
+  font-size: 12px;
+  color: inherit;
+  opacity: 0.84;
   margin-top: 2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.course-item-slots {
-  font-size: 11px;
-  color: var(--text-muted);
-  margin-top: 3px;
-}
-
-.course-item-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-}
-
-.course-item-actions .icon-btn {
-  width: 28px;
-  height: 28px;
 }
 
 .empty-courses {

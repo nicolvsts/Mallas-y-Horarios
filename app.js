@@ -339,12 +339,19 @@
     if (emptyEl) emptyEl.hidden = true;
 
     for (const course of state.courses) {
-      const slotCount = (course.slots || []).reduce((acc, s) => acc + (Number(s.span) || 1), 0);
       const profLabel = formatProfessor(course.professor);
+      const colors = getEventColors(course.color);
       const item = document.createElement('div');
-      item.className = 'course-item';
+      item.className = `course-item style-${state.cardStyle}`;
+      item.style.setProperty('--ev-color', colors.color);
+      item.style.setProperty('--ev-bg', colors.bg);
+      item.style.setProperty('--ev-border', colors.border);
+      item.style.setProperty('--ev-text', colors.text);
       item.draggable = true;
-      item.title = 'Arrastra a cualquier bloque del horario';
+      item.setAttribute('role', 'button');
+      item.tabIndex = 0;
+      item.title = 'Clic para editar · Arrastra al horario';
+      item.setAttribute('aria-label', `Editar ${course.name}`);
 
       item.innerHTML = `
         <span class="drag-grip" aria-hidden="true">
@@ -354,23 +361,16 @@
             <circle cx="9" cy="18" r="1.8"/><circle cx="15" cy="18" r="1.8"/>
           </svg>
         </span>
-        <span class="course-dot" style="background:${escapeHtml(course.color)}"></span>
         <div class="course-item-info">
           <div class="course-item-title">${escapeHtml(course.name)}</div>
           ${profLabel ? `<div class="course-item-meta">${escapeHtml(profLabel)}</div>` : ''}
-          <div class="course-item-slots">${slotCount} ${slotCount === 1 ? 'bloque' : 'bloques'}</div>
-        </div>
-        <div class="course-item-actions">
-          <button type="button" class="icon-btn add-slot-quick-btn" title="Añadir bloque" aria-label="Añadir bloque de ${escapeHtml(course.name)}">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          </button>
-          <button type="button" class="icon-btn edit-course-btn" title="Editar asignatura" aria-label="Editar ${escapeHtml(course.name)}">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-          </button>
         </div>
       `;
 
+      let wasDragged = false;
+
       item.addEventListener('dragstart', e => {
+        wasDragged = true;
         dragPayload = { kind: 'course', courseId: course.id };
         e.dataTransfer.effectAllowed = 'copy';
         e.dataTransfer.setData('text/plain', course.id);
@@ -381,26 +381,19 @@
         item.classList.remove('dragging');
         dragPayload = null;
         clearDragHighlight();
+        setTimeout(() => { wasDragged = false; }, 0);
       });
 
-      // Botón + en barra lateral PC: abre el mismo modal con ruletas de Día y Bloque
-      item.querySelector('.add-slot-quick-btn').addEventListener('click', e => {
-        e.stopPropagation();
-        openSlotModal({
-          courseId: course.id,
-          slotId: null,
-          dayId: 1,
-          blockId: BLOCKS[0].id,
-          span: 1,
-          type: 'Cátedra',
-          room: '',
-          useWheels: true,
-        });
-      });
-
-      item.querySelector('.edit-course-btn').addEventListener('click', e => {
-        e.stopPropagation();
+      item.addEventListener('click', () => {
+        if (wasDragged) return;
         openCourseModal(course.id);
+      });
+
+      item.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openCourseModal(course.id);
+        }
       });
 
       listEl.appendChild(item);
@@ -420,28 +413,37 @@
     if (emptyEl) emptyEl.hidden = true;
 
     for (const course of state.courses) {
-      const slotCount = (course.slots || []).reduce((acc, s) => acc + (Number(s.span) || 1), 0);
       const profLabel = formatProfessor(course.professor);
+      const colors = getEventColors(course.color);
       const item = document.createElement('div');
-      item.className = 'course-item';
+      item.className = `course-item style-${state.cardStyle}`;
+      item.style.setProperty('--ev-color', colors.color);
+      item.style.setProperty('--ev-bg', colors.bg);
+      item.style.setProperty('--ev-border', colors.border);
+      item.style.setProperty('--ev-text', colors.text);
+      item.setAttribute('role', 'button');
+      item.tabIndex = 0;
+      item.title = 'Clic para editar asignatura';
+      item.setAttribute('aria-label', `Editar ${course.name}`);
 
       item.innerHTML = `
-        <span class="course-dot" style="background:${escapeHtml(course.color)}"></span>
         <div class="course-item-info">
           <div class="course-item-title">${escapeHtml(course.name)}</div>
           ${profLabel ? `<div class="course-item-meta">${escapeHtml(profLabel)}</div>` : ''}
-          <div class="course-item-slots">${slotCount} ${slotCount === 1 ? 'bloque' : 'bloques'} en horario</div>
-        </div>
-        <div class="course-item-actions">
-          <button type="button" class="icon-btn edit-course-btn" title="Editar asignatura" aria-label="Editar ${escapeHtml(course.name)}">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-          </button>
         </div>
       `;
 
-      item.querySelector('.edit-course-btn').addEventListener('click', () => {
+      item.addEventListener('click', () => {
         closeCoursesManagerModal();
         openCourseModal(course.id);
+      });
+
+      item.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          closeCoursesManagerModal();
+          openCourseModal(course.id);
+        }
       });
 
       listEl.appendChild(item);
@@ -1671,7 +1673,7 @@
       }
     });
 
-    // Modal Gestor de Asignaturas + botón rápido en sidebar PC
+    // Modal Gestor de Asignaturas
     on('closeCoursesManagerBtn', 'click', closeCoursesManagerModal);
     on('coursesManagerModal', 'click', e => {
       if (e.target.id === 'coursesManagerModal') closeCoursesManagerModal();
@@ -1680,7 +1682,6 @@
       closeCoursesManagerModal();
       openCourseModal();
     });
-    on('sidebarAddCourseBtn', 'click', () => openCourseModal());
 
     // Modal Crear / editar asignatura
     on('closeModalBtn', 'click', closeCourseModal);
