@@ -130,8 +130,10 @@ label.btn,
   gap: 8px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-surface);
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
   z-index: 90;
 }
 
@@ -350,7 +352,8 @@ label.btn,
    =========================== */
 .app-shell {
   display: flex;
-  min-height: calc(100vh - var(--topbar-height));
+  min-height: 100vh;
+  padding-top: var(--topbar-height);
 }
 
 .sidebar {
@@ -360,9 +363,10 @@ label.btn,
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  height: calc(100vh - var(--topbar-height));
-  position: sticky;
+  position: fixed;
   top: var(--topbar-height);
+  left: 0;
+  bottom: 0;
   z-index: 20;
 }
 
@@ -702,6 +706,7 @@ label.btn,
 .main-area {
   flex: 1;
   min-width: 0;
+  margin-left: var(--sidebar-width);
   display: flex;
   flex-direction: column;
 }
@@ -1417,6 +1422,10 @@ label.btn,
     display: none;
   }
 
+  .main-area {
+    margin-left: 0;
+  }
+
   .canvas-wrapper {
     padding: 12px;
   }
@@ -1467,6 +1476,14 @@ label.btn,
 
   .sidebar, .topbar, .nav-drawer, .nav-backdrop, .toast, .modal-overlay {
     display: none !important;
+  }
+
+  .app-shell {
+    padding-top: 0 !important;
+  }
+
+  .main-area {
+    margin-left: 0 !important;
   }
 
   .canvas-wrapper {
