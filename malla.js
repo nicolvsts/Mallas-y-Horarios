@@ -131,6 +131,69 @@
     });
   }
 
+  function stripOuterParens(str) {
+    const t = String(str ?? '').trim();
+    if (!t.startsWith('(') || !t.endsWith(')')) return t;
+    let depth = 0;
+    for (let i = 0; i < t.length; i++) {
+      if (t[i] === '(') depth++;
+      else if (t[i] === ')') depth--;
+      if (depth === 0 && i < t.length - 1) return t;
+    }
+    return depth === 0 ? t.slice(1, -1).trim() : t;
+  }
+
+  function capitalizeFirst(str) {
+    const t = String(str ?? '');
+    return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+  }
+
+  function parsePrereqItems(text) {
+    const t = String(text ?? '').trim();
+    if (!t || /^sin prerrequisitos/i.test(t)) return null;
+    const items = t
+      .split(/\s+ó\s+|\s+·\s+/)
+      .map(s => stripOuterParens(s.trim()))
+      .filter(Boolean);
+    return items.length ? items : null;
+  }
+
+  function parseEquivItems(text) {
+    const t = String(text ?? '').trim();
+    if (!t || /^no posee$/i.test(t) || /^equivalente a la asignatura/i.test(t)) {
+      return { lead: null, items: null, compact: false };
+    }
+    const libreMatch = t.match(/^(Equiv\.\s*Libre\s*#\d+):\s*(.+)$/i);
+    if (libreMatch) {
+      const lead = libreMatch[1];
+      const items = libreMatch[2]
+        .replace(/\.$/, '')
+        .split(/,\s*/)
+        .map(s => s.trim())
+        .filter(Boolean);
+      const compact = items.length > 8 && items.every(it => it.length <= 12);
+      return { lead, items: items.length ? items : null, compact };
+    }
+    const items = t
+      .replace(/\.$/, '')
+      .split(/\s+ó\s+|,\s+o\s+|\s+o\s+|,\s+/)
+      .map(s => capitalizeFirst(stripOuterParens(s.trim())))
+      .filter(Boolean);
+    return { lead: null, items: items.length ? items : null, compact: false };
+  }
+
+  function renderBulletSection(items, emptyText, options = {}) {
+    if (!items || !items.length) {
+      return `<p>${escapeHtml(emptyText)}</p>`;
+    }
+    const leadHtml = options.lead
+      ? `<p class="detail-list-lead">${escapeHtml(options.lead)}</p>`
+      : '';
+    const compactCls = options.compact ? ' detail-list-compact' : '';
+    const liHtml = items.map(it => `<li>${escapeHtml(it)}</li>`).join('');
+    return `${leadHtml}<ul class="detail-list${compactCls}">${liHtml}</ul>`;
+  }
+
   function openDetailModal(course) {
     const cat = data.categories[course.category];
     const header = document.getElementById('detailHeader');
@@ -156,6 +219,14 @@
         const dep = bySigla.get(s);
         return dep ? `${dep.sigla} (${dep.name})` : s;
       });
+
+    const prereqHtml = renderBulletSection(parsePrereqItems(course.prereqText), course.prereqText);
+    const unlocksHtml = renderBulletSection(unlocks, 'Ningún ramo depende directamente de esta asignatura.');
+    const equivParsed = parseEquivItems(course.equivalencias);
+    const equivHtml = renderBulletSection(equivParsed.items, course.equivalencias, {
+      lead: equivParsed.lead,
+      compact: equivParsed.compact,
+    });
 
     const body = document.getElementById('detailBody');
     body.innerHTML = `
@@ -185,17 +256,17 @@
 
       <div class="detail-section">
         <h3>Requisitos (Plan 1115)</h3>
-        <p>${escapeHtml(course.prereqText)}</p>
+        ${prereqHtml}
       </div>
 
       <div class="detail-section">
         <h3>Desbloquea directamente</h3>
-        <p>${unlocks.length ? escapeHtml(unlocks.join(' · ')) : 'Ningún ramo depende directamente de esta asignatura.'}</p>
+        ${unlocksHtml}
       </div>
 
       <div class="detail-section">
         <h3>Equivalencias</h3>
-        <p>${escapeHtml(course.equivalencias)}</p>
+        ${equivHtml}
       </div>
     `;
 

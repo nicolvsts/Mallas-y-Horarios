@@ -950,3 +950,31 @@ a.nav-drawer-item,
   line-height: 1.5;
   color: var(--text);
 }
+
+.detail-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.detail-list li::marker {
+  color: var(--text-muted);
+}
+
+.detail-list-compact {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 4px 12px;
+}
+
+.detail-list-lead {
+  margin: 0 0 4px !important;
+  font-size: 12px !important;
+  font-weight: 600;
+  color: var(--text-sec) !important;
+}
