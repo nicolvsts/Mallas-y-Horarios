@@ -257,13 +257,18 @@ a.nav-drawer-item,
   border: 1px solid transparent;
   background: var(--sem-bg);
   color: var(--text);
-  padding: 6px 6px;
+  padding: 6px 8px;
   border-radius: 4px;
   cursor: pointer;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   transition: background 0.14s, border-color 0.14s;
+}
+
+.semester-header.has-sct-summary {
+  justify-content: space-between;
+  padding: 6px 10px;
 }
 
 .semester-header:hover {
@@ -275,24 +280,14 @@ a.nav-drawer-item,
   font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
   font-weight: 800;
   font-size: 13px;
-  padding-left: 4px;
 }
 
 .sem-meta {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--text-sec);
-}
-
-.sem-parity {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
-  padding: 1px 5px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.08);
   color: var(--text-sec);
 }
 
@@ -1667,12 +1662,7 @@ body.custom-thinking .aura-3 {
 }
 
 .semester-header.is-active-column .sem-meta {
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.semester-header.is-active-column .sem-parity {
-  background: rgba(255, 255, 255, 0.22);
-  color: #ffffff;
+  color: rgba(255, 255, 255, 0.92);
 }
 
 .semester-header.sem-sct-over {

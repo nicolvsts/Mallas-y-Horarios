@@ -500,23 +500,15 @@
       board.appendChild(yearHeader);
     }
 
-    // Fila 2: encabezados de semestres
+    // Fila 2: encabezados de semestres (solo número romano centrado)
     for (let semNum = 1; semNum <= totalSemesters; semNum++) {
-      const semCourses = coursesBySem.get(semNum) || [];
-      const semSct = semCourses.reduce((acc, c) => acc + c.sct, 0);
       const semBtn = document.createElement('button');
       semBtn.type = 'button';
       semBtn.className = 'semester-header';
       semBtn.title = `Clic para marcar o desmarcar todo el Semestre ${opt.toRoman(semNum)}`;
       semBtn.style.gridColumn = String(semNum);
       semBtn.style.gridRow = '2';
-      semBtn.innerHTML = `
-        <span class="sem-roman">${opt.toRoman(semNum)}</span>
-        <span class="sem-meta">
-          <span>${semSct} SCT</span>
-          <span class="sem-parity">${opt.getSemesterParity(semNum)}</span>
-        </span>
-      `;
+      semBtn.innerHTML = `<span class="sem-roman">${opt.toRoman(semNum)}</span>`;
       semBtn.addEventListener('click', () => toggleSemester(semNum));
       board.appendChild(semBtn);
     }
@@ -1209,7 +1201,8 @@
       board.appendChild(yearHeader);
     }
 
-    // Fila 2: encabezados de semestres futuros (clic enfoca esa columna para insertar ramos)
+    // Fila 2: encabezados de semestres futuros (romano centrado antes de generar; romano izq. + SCT der. tras generar)
+    const showSctSummary = Boolean(customState.hasGenerated);
     for (let semNum = startSem; semNum <= endSem; semNum++) {
       const colIdx = semNum - startSem + 1;
       const stat = evaluation.semesterStats[semNum];
@@ -1219,17 +1212,18 @@
 
       const semBtn = document.createElement('button');
       semBtn.type = 'button';
-      semBtn.className = `semester-header${isActive ? ' is-active-column' : ''}${overLimit ? ' sem-sct-over' : ''}`;
+      semBtn.className = `semester-header${showSctSummary ? ' has-sct-summary' : ''}${isActive ? ' is-active-column' : ''}${overLimit ? ' sem-sct-over' : ''}`;
       semBtn.title = `Insertar ramos en Semestre ${opt.toRoman(semNum)} (${opt.getSemesterParity(semNum)})`;
       semBtn.style.gridColumn = String(colIdx);
       semBtn.style.gridRow = '2';
-      semBtn.innerHTML = `
-        <span class="sem-roman">${opt.toRoman(semNum)}</span>
-        <span class="sem-meta">
-          <span class="sem-sct-val">${plannedSct} SCT</span>
-          <span class="sem-parity">${opt.getSemesterParity(semNum)}</span>
-        </span>
-      `;
+      semBtn.innerHTML = showSctSummary
+        ? `
+          <span class="sem-roman">${opt.toRoman(semNum)}</span>
+          <span class="sem-meta">
+            <span class="sem-sct-val">${plannedSct} SCT</span>
+          </span>
+        `
+        : `<span class="sem-roman">${opt.toRoman(semNum)}</span>`;
       semBtn.addEventListener('click', () => setActiveColumn(semNum, false));
       board.appendChild(semBtn);
     }
