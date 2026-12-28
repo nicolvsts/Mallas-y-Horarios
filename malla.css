@@ -1251,9 +1251,9 @@ body.custom-thinking .aura-3 {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px 18px;
+  gap: 14px 20px;
   flex-wrap: wrap;
-  padding: 12px 16px;
+  padding: 16px 18px;
   margin: 0 auto 12px;
   max-width: 1180px;
   background: rgba(255, 255, 255, 0.95);
@@ -1516,15 +1516,18 @@ body.custom-thinking .aura-3 {
 }
 
 .toolbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(max-content, 1fr));
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .custom-generate-btn {
+  grid-column: 1 / -1;
+  width: 100%;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
   padding: 9px 15px;
   border-radius: 10px;
@@ -1536,6 +1539,7 @@ body.custom-thinking .aura-3 {
   cursor: pointer;
   box-shadow: 0 5px 16px -4px rgba(79, 70, 229, 0.5);
   transition: transform 0.14s, filter 0.14s;
+  white-space: nowrap;
 }
 
 .custom-generate-btn:hover:not(:disabled) {
@@ -1549,13 +1553,15 @@ body.custom-thinking .aura-3 {
 }
 
 .toolbar-sec-btn {
-  padding: 8px 12px;
+  padding: 8px 14px;
   border-radius: 9px;
   border: 1px solid var(--border);
   background: #ffffff;
   color: var(--text);
   font-size: 12.5px;
   font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.14s, border-color 0.14s;
 }
@@ -2303,17 +2309,13 @@ body.custom-mode.tray-collapsed .toast {
   }
 
   .custom-toolbar {
-    padding: 10px 12px;
-    gap: 10px;
+    padding: 14px 12px;
+    gap: 12px;
   }
 
   .toolbar-actions {
     width: 100%;
-  }
-
-  .custom-generate-btn {
-    flex: 1;
-    justify-content: center;
+    grid-template-columns: repeat(2, 1fr);
   }
 
   .tray-header {
