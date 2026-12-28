@@ -1,4 +1,4 @@
-# Mallas y Horarios
+# Planificador Universitario
 
 Aplicación web estática (HTML, CSS y JavaScript puro) pensada para estudiantes universitarios, lista para GitHub Pages.
 
@@ -15,4 +15,4 @@ Aplicación web estática (HTML, CSS y JavaScript puro) pensada para estudiantes
 
 ## Sitio publicado
 
-https://nicolvsts.github.io/Mallas-y-Horarios/
+https://nicolvsts.github.io/Planificador-Universitario/
