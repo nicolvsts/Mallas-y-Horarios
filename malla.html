@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="malla.css?v=22" />
+  <link rel="stylesheet" href="malla.css?v=23" />
 </head>
 <body>
   <!-- Efecto ambiental (Breathing Aura / Ambient Thinking Glow) en modo Malla personalizada -->
@@ -104,7 +104,7 @@
     <!-- Barra de controles del modo Malla personalizada -->
     <section class="custom-toolbar" id="customToolbar" hidden aria-label="Controles de malla personalizada">
       <div class="toolbar-group toolbar-slider-group">
-        <label for="activeSemSlider" class="toolbar-label">Próximo semestre</label>
+        <label for="activeSemSlider" class="toolbar-label">Semestre de inicio</label>
         <div class="slider-control-row">
           <button type="button" class="step-btn" id="prevSemBtn" title="Semestre anterior" aria-label="Semestre anterior">‹</button>
           <div class="sem-slider-box">
@@ -129,18 +129,28 @@
 
       <div class="toolbar-actions">
         <button type="button" class="custom-generate-btn" id="generatePlanBtn">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
           <span>Generar malla</span>
         </button>
-        <button type="button" class="toolbar-sec-btn" id="savePlanQuickBtn">Guardar</button>
-        <button type="button" class="toolbar-sec-btn toolbar-sec-danger" id="resetCustomPlanBtn" title="Devolver todos los ramos planificados al cajón">Reiniciar</button>
+        <button type="button" class="toolbar-sec-btn" id="savePlanQuickBtn" title="Guardar" aria-label="Guardar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+        </button>
+        <button type="button" class="toolbar-sec-btn toolbar-sec-danger" id="resetCustomPlanBtn" title="Reiniciar" aria-label="Reiniciar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
       </div>
     </section>
 
-    <!-- Guía breve del modo Malla personalizada -->
-    <p class="custom-guide-hint" id="customGuideHint" hidden>
-      <strong>¿Cuándo añadir ramos manualmente?</strong> Usa el cajón inferior si quieres fijar asignaturas en semestres específicos antes de generar —por ejemplo, si solicitaste un ramo sin prerrequisito o si se habilitó en un semestre distinto al programado— y la malla se armará a partir de ellas. Si no es tu caso, presiona directamente <strong>Generar malla</strong>.
-    </p>
+    <!-- Guía desplegable del modo Malla personalizada -->
+    <div class="custom-guide-box" id="customGuideHint" hidden>
+      <button type="button" class="custom-guide-toggle" id="customGuideToggle" aria-expanded="false" aria-controls="customGuideBody">
+        <span>¿Cuándo añadir ramos manualmente?</span>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <div class="custom-guide-body" id="customGuideBody" hidden>
+        Usa el cajón inferior si quieres fijar asignaturas en semestres específicos antes de generar —por ejemplo, si solicitaste un ramo sin prerrequisito o si se habilitó en un semestre distinto al programado— y la malla se armará a partir de ellas. Si no es tu caso, presiona directamente <strong>Generar malla</strong>.
+      </div>
+    </div>
 
     <!-- Avisos suaves y resumen de optimización -->
     <section class="custom-notices" id="customNotices" hidden aria-live="polite"></section>
@@ -170,15 +180,14 @@
   </main>
 
   <!-- Cajón inferior de ramos pendientes (modo Malla personalizada) -->
-  <section class="pending-tray" id="pendingTray" hidden aria-label="Cajón de ramos pendientes">
+  <section class="pending-tray is-collapsed" id="pendingTray" hidden aria-label="Ramos pendientes">
     <div class="tray-header" id="trayHeader">
       <div class="tray-header-left">
-        <span class="tray-title">Cajón de ramos pendientes</span>
+        <span class="tray-title">Ramos pendientes</span>
         <span class="tray-count-badge" id="pendingTrayCount">0</span>
       </div>
-      <button type="button" class="tray-toggle-btn" id="toggleTrayBtn" aria-expanded="true" aria-label="Minimizar o expandir cajón">
-        <span id="toggleTrayLabel">Ocultar</span>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      <button type="button" class="tray-chevron-btn" id="toggleTrayBtn" aria-expanded="false" aria-label="Abrir o cerrar ramos pendientes">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
     </div>
     <div class="tray-body" id="pendingTrayBody">
@@ -286,6 +295,6 @@
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
   <script src="malla-data.js?v=10" defer></script>
   <script src="malla-optimizer.js?v=3" defer></script>
-  <script src="malla.js?v=20" defer></script>
+  <script src="malla.js?v=21" defer></script>
 </body>
 </html>

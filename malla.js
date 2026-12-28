@@ -38,7 +38,7 @@
     totalSemesters: data.totalSemesters,
     currentPlanId: null,
     currentPlanName: '',
-    trayCollapsed: false,
+    trayCollapsed: true,
     hasGenerated: false,
   };
 
@@ -708,7 +708,7 @@
           : Math.max(data.totalSemesters, Number(savedPlan.totalSemesters) || data.totalSemesters, startSem),
         currentPlanId: savedPlan.id || null,
         currentPlanName: savedPlan.name || '',
-        trayCollapsed: false,
+        trayCollapsed: true,
         hasGenerated: hasGen,
       };
     } else {
@@ -747,7 +747,7 @@
             : Math.max(data.totalSemesters, effectiveStart, maxPlaced),
           currentPlanId: draft.currentPlanId || null,
           currentPlanName: draft.currentPlanName || '',
-          trayCollapsed: false,
+          trayCollapsed: true,
           hasGenerated: hasGen,
         };
       } else {
@@ -763,15 +763,18 @@
           totalSemesters: Math.max(data.totalSemesters, defaultSem),
           currentPlanId: null,
           currentPlanName: '',
-          trayCollapsed: false,
+          trayCollapsed: true,
           hasGenerated: false,
         };
       }
     }
 
-    // Colapsar cajón automáticamente si todos los pendientes ya están ubicados
-    const pendingInTrayCount = getTrayCourses().length;
-    customState.trayCollapsed = pendingInTrayCount === 0 && Object.keys(customState.placements).length > 0;
+    // Cajón cerrado por defecto y guía contraída al entrar
+    customState.trayCollapsed = true;
+    const guideToggle = document.getElementById('customGuideToggle');
+    const guideBody = document.getElementById('customGuideBody');
+    if (guideToggle) guideToggle.setAttribute('aria-expanded', 'false');
+    if (guideBody) guideBody.hidden = true;
 
     lastAnimatedSiglas = new Set();
     syncModeVisibility();
@@ -824,7 +827,7 @@
     }
     if (returnedCount > 0) {
       customState.hasGenerated = false;
-      customState.trayCollapsed = false;
+      customState.trayCollapsed = true;
     }
 
     customState.totalSemesters = Math.max(data.totalSemesters, clamped);
@@ -918,7 +921,7 @@
     customState.totalSemesters = Math.max(data.totalSemesters, customState.startSemester);
     customState.activeSem = customState.startSemester;
     customState.hasGenerated = false;
-    customState.trayCollapsed = false;
+    customState.trayCollapsed = true;
     lastAnimatedSiglas = new Set();
     syncModeVisibility();
     persistActiveDraft();
@@ -1048,13 +1051,13 @@
     if (customState.activeSem < startSem) customState.activeSem = startSem;
     if (customState.activeSem > endSem) customState.activeSem = endSem;
 
-    // Sincronizar slider discreto de "Próximo semestre" (I..XII)
+    // Sincronizar slider discreto de "Semestre de inicio" (I..XII)
     const slider = document.getElementById('activeSemSlider');
     if (slider) {
       slider.min = '1';
       slider.max = String(data.totalSemesters);
       slider.value = String(startSem);
-      slider.title = `Próximo semestre: ${opt.toRoman(startSem)} (${opt.getSemesterParity(startSem)})`;
+      slider.title = `Semestre de inicio: ${opt.toRoman(startSem)} (${opt.getSemesterParity(startSem)})`;
     }
     syncSemesterSliderScale(startSem);
     const prevBtn = document.getElementById('prevSemBtn');
@@ -1359,14 +1362,12 @@
     const emptyEl = document.getElementById('pendingTrayEmpty');
     const countEl = document.getElementById('pendingTrayCount');
     const toggleBtn = document.getElementById('toggleTrayBtn');
-    const toggleLabel = document.getElementById('toggleTrayLabel');
 
     if (!trayEl || !listEl || customState.hasGenerated) return;
 
     trayEl.classList.toggle('is-collapsed', customState.trayCollapsed);
     document.body.classList.toggle('tray-collapsed', customState.active && customState.trayCollapsed);
     if (toggleBtn) toggleBtn.setAttribute('aria-expanded', String(!customState.trayCollapsed));
-    if (toggleLabel) toggleLabel.textContent = customState.trayCollapsed ? 'Abrir cajón' : 'Ocultar';
 
     const pending = getTrayCourses();
     if (countEl) countEl.textContent = String(pending.length);
@@ -1987,6 +1988,16 @@
     on('generatePlanBtn', 'click', runAutoGenerate);
     on('savePlanQuickBtn', 'click', openSavedPlansModal);
     on('resetCustomPlanBtn', 'click', resetCustomPlan);
+
+    // Guía desplegable "¿Cuándo añadir ramos manualmente?"
+    on('customGuideToggle', 'click', () => {
+      const btn = document.getElementById('customGuideToggle');
+      const body = document.getElementById('customGuideBody');
+      if (!btn || !body) return;
+      const willOpen = body.hidden;
+      body.hidden = !willOpen;
+      btn.setAttribute('aria-expanded', String(willOpen));
+    });
 
     // Cajón inferior colapsable
     on('trayHeader', 'click', () => {
