@@ -950,9 +950,7 @@ body.custom-mode {
 }
 
 body.custom-mode .malla-topbar {
-  background: rgba(255, 255, 255, 0.84);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(255, 255, 255, 0.95);
   border-bottom-color: rgba(99, 102, 241, 0.18);
 }
 
@@ -970,6 +968,7 @@ body.custom-mode.tray-collapsed .malla-main {
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
+  contain: strict;
   opacity: 0;
   transition: opacity 0.65s ease;
 }
@@ -981,52 +980,96 @@ body.custom-mode .ambient-aura {
 .aura-blob {
   position: absolute;
   border-radius: 50%;
-  filter: blur(78px);
   will-change: transform, opacity;
+  animation: none;
 }
 
 .aura-1 {
-  width: 56vmax;
-  height: 56vmax;
-  top: -18vmax;
-  left: -12vmax;
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.25) 0%, rgba(99, 102, 241, 0) 70%);
-  animation: auraDrift1 14s ease-in-out infinite alternate;
+  width: 68vmax;
+  height: 68vmax;
+  top: -24vmax;
+  left: -18vmax;
+  background: radial-gradient(
+    circle,
+    rgba(99, 102, 241, 0.24) 0%,
+    rgba(99, 102, 241, 0.13) 34%,
+    rgba(99, 102, 241, 0.04) 56%,
+    rgba(99, 102, 241, 0) 72%
+  );
 }
 
 .aura-2 {
-  width: 50vmax;
-  height: 50vmax;
-  top: 10vmax;
-  right: -14vmax;
-  background: radial-gradient(circle, rgba(6, 182, 212, 0.22) 0%, rgba(6, 182, 212, 0) 70%);
-  animation: auraDrift2 16s ease-in-out infinite alternate;
+  width: 62vmax;
+  height: 62vmax;
+  top: 4vmax;
+  right: -20vmax;
+  background: radial-gradient(
+    circle,
+    rgba(6, 182, 212, 0.21) 0%,
+    rgba(6, 182, 212, 0.11) 34%,
+    rgba(6, 182, 212, 0.03) 56%,
+    rgba(6, 182, 212, 0) 72%
+  );
 }
 
 .aura-3 {
-  width: 54vmax;
-  height: 54vmax;
-  bottom: -22vmax;
-  left: 24vmax;
-  background: radial-gradient(circle, rgba(139, 92, 246, 0.2) 0%, rgba(139, 92, 246, 0) 70%);
+  width: 66vmax;
+  height: 66vmax;
+  bottom: -28vmax;
+  left: 18vmax;
+  background: radial-gradient(
+    circle,
+    rgba(139, 92, 246, 0.19) 0%,
+    rgba(139, 92, 246, 0.1) 34%,
+    rgba(139, 92, 246, 0.03) 56%,
+    rgba(139, 92, 246, 0) 72%
+  );
+}
+
+body.custom-mode .aura-1 {
+  animation: auraDrift1 14s ease-in-out infinite alternate;
+}
+
+body.custom-mode .aura-2 {
+  animation: auraDrift2 16s ease-in-out infinite alternate;
+}
+
+body.custom-mode .aura-3 {
   animation: auraDrift3 18s ease-in-out infinite alternate;
 }
 
 body.custom-thinking .aura-blob {
   animation-duration: 2.2s !important;
-  filter: blur(66px);
 }
 
 body.custom-thinking .aura-1 {
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.42) 0%, rgba(99, 102, 241, 0) 70%);
+  background: radial-gradient(
+    circle,
+    rgba(99, 102, 241, 0.36) 0%,
+    rgba(99, 102, 241, 0.2) 34%,
+    rgba(99, 102, 241, 0.06) 56%,
+    rgba(99, 102, 241, 0) 72%
+  );
 }
 
 body.custom-thinking .aura-2 {
-  background: radial-gradient(circle, rgba(6, 182, 212, 0.36) 0%, rgba(6, 182, 212, 0) 70%);
+  background: radial-gradient(
+    circle,
+    rgba(6, 182, 212, 0.31) 0%,
+    rgba(6, 182, 212, 0.17) 34%,
+    rgba(6, 182, 212, 0.05) 56%,
+    rgba(6, 182, 212, 0) 72%
+  );
 }
 
 body.custom-thinking .aura-3 {
-  background: radial-gradient(circle, rgba(139, 92, 246, 0.36) 0%, rgba(139, 92, 246, 0) 70%);
+  background: radial-gradient(
+    circle,
+    rgba(139, 92, 246, 0.3) 0%,
+    rgba(139, 92, 246, 0.16) 34%,
+    rgba(139, 92, 246, 0.05) 56%,
+    rgba(139, 92, 246, 0) 72%
+  );
 }
 
 @keyframes auraDrift1 {
@@ -1213,9 +1256,7 @@ body.custom-thinking .aura-3 {
   padding: 12px 16px;
   margin: 0 auto 12px;
   max-width: 1180px;
-  background: rgba(255, 255, 255, 0.84);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(255, 255, 255, 0.95);
   border: 1px solid rgba(99, 102, 241, 0.22);
   border-radius: 14px;
   box-shadow: 0 10px 30px -12px rgba(79, 70, 229, 0.18);
@@ -1403,7 +1444,6 @@ body.custom-thinking .aura-3 {
   border-radius: 10px;
   font-size: 12.2px;
   line-height: 1.45;
-  backdrop-filter: blur(8px);
 }
 
 .notice-summary {
@@ -1583,9 +1623,7 @@ body.custom-thinking .aura-3 {
   right: 0;
   bottom: 0;
   z-index: 45;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgba(255, 255, 255, 0.97);
   border-top: 1px solid rgba(99, 102, 241, 0.25);
   box-shadow: 0 -10px 34px -8px rgba(15, 23, 42, 0.18);
   animation: traySlideUp 0.3s cubic-bezier(0.22, 1, 0.36, 1);
