@@ -103,7 +103,7 @@
   <main class="malla-main">
     <!-- Barra de controles del modo Malla personalizada -->
     <section class="custom-toolbar" id="customToolbar" hidden aria-label="Controles de malla personalizada">
-      <div class="toolbar-group toolbar-slider-group" id="sliderControlGroup">
+      <div class="toolbar-group toolbar-slider-group">
         <label for="activeSemSlider" class="toolbar-label">Próximo semestre</label>
         <div class="slider-control-row">
           <button type="button" class="step-btn" id="prevSemBtn" title="Semestre anterior" aria-label="Semestre anterior">‹</button>
@@ -136,6 +136,11 @@
         <button type="button" class="toolbar-sec-btn toolbar-sec-danger" id="resetCustomPlanBtn" title="Devolver todos los ramos planificados al cajón">Reiniciar</button>
       </div>
     </section>
+
+    <!-- Guía breve del modo Malla personalizada -->
+    <p class="custom-guide-hint" id="customGuideHint" hidden>
+      <strong>¿Cuándo añadir ramos manualmente?</strong> Usa el cajón inferior si quieres fijar asignaturas en semestres específicos antes de generar —por ejemplo, si solicitaste un ramo sin prerrequisito o si se habilitó en un semestre distinto al programado— y la malla se armará a partir de ellas. Si no es tu caso, presiona directamente <strong>Generar malla</strong>.
+    </p>
 
     <!-- Avisos suaves y resumen de optimización -->
     <section class="custom-notices" id="customNotices" hidden aria-live="polite"></section>
