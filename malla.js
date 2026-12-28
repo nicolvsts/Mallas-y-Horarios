@@ -1504,10 +1504,9 @@
       const startSem = Math.max(1, customState.startSemester);
       const endSem = getEffectiveTotalSemesters();
       visibleCols = Math.max(1, endSem - startSem + 1);
-      const plannedCount = Object.keys(customState.placements).length;
-      exportTitle = `Malla personalizada — ${data.career} (${data.plan})`;
-      exportSubtitle = `${data.career} · ${data.plan} · Máx. ${customState.maxSct} SCT · Sem. ${opt.toRoman(startSem)} a ${opt.toRoman(endSem)} (${visibleCols} ${visibleCols === 1 ? 'semestre' : 'semestres'})`;
-      exportBadge = `${customState.approved.length} aprobados · ${plannedCount} planificados`;
+      exportTitle = 'Malla personalizada';
+      exportSubtitle = `${data.career} · ${data.plan}`;
+      exportBadge = '';
       filename = 'malla-personalizada.png';
     } else {
       const approvedSet = getApprovedSet();
@@ -1549,14 +1548,15 @@
     headerDiv.style.paddingBottom = '10px';
     headerDiv.style.borderBottom = '1px solid #dfe3ec';
 
+    const badgeHtml = exportBadge
+      ? `<div style="font-size:12px;font-weight:700;color:#4338ca;background:#eef2ff;padding:5px 11px;border-radius:999px;white-space:nowrap;">${escapeHtml(exportBadge)}</div>`
+      : '';
     headerDiv.innerHTML = `
       <div>
         <div style="font-family:'Plus Jakarta Sans','Inter',sans-serif;font-size:20px;font-weight:800;color:#1b202b;">${escapeHtml(exportTitle)}</div>
         <div style="font-size:12.5px;color:#5a6375;margin-top:2px;">${escapeHtml(exportSubtitle)}</div>
       </div>
-      <div style="font-size:12px;font-weight:700;color:#4338ca;background:#eef2ff;padding:5px 11px;border-radius:999px;white-space:nowrap;">
-        ${escapeHtml(exportBadge)}
-      </div>
+      ${badgeHtml}
     `;
     wrapper.appendChild(headerDiv);
 
@@ -1595,6 +1595,39 @@
     });
 
     wrapper.appendChild(boardClone);
+
+    if (isCustom) {
+      const notices = document.getElementById('customNotices');
+      if (notices && !notices.hidden && notices.children.length > 0) {
+        const noticesClone = notices.cloneNode(true);
+        noticesClone.removeAttribute('id');
+        noticesClone.removeAttribute('hidden');
+        noticesClone.style.maxWidth = 'none';
+        noticesClone.style.margin = '16px 0 0 0';
+
+        noticesClone.querySelectorAll('.notice-card').forEach(card => {
+          const toggleBtn = card.querySelector('.notice-toggle');
+          if (toggleBtn) {
+            const headerEl = document.createElement('div');
+            headerEl.className = 'notice-toggle';
+            headerEl.style.cursor = 'default';
+            headerEl.style.paddingBottom = '5px';
+            Array.from(toggleBtn.childNodes).forEach(node => {
+              if (node.nodeType === 1 && node.tagName.toLowerCase() === 'svg') return;
+              headerEl.appendChild(node.cloneNode(true));
+            });
+            toggleBtn.replaceWith(headerEl);
+          }
+          const bodyEl = card.querySelector('.notice-body');
+          if (bodyEl) {
+            bodyEl.hidden = false;
+            bodyEl.removeAttribute('hidden');
+          }
+        });
+
+        wrapper.appendChild(noticesClone);
+      }
+    }
 
     if (legend) {
       const legendClone = legend.cloneNode(true);
