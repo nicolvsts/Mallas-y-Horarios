@@ -2,10 +2,11 @@
   'use strict';
 
   const STORAGE_KEY = 'malla-civ-1115-state-v1';
-  const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+  const CUSTOM_PLANS_KEY = 'malla-civ-1115-custom-plans-v1';
 
   const data = window.MALLA_DATA;
-  if (!data) return;
+  const opt = window.MallaOptimizer;
+  if (!data || !opt) return;
 
   const bySigla = new Map(data.courses.map(c => [c.sigla, c]));
 
@@ -23,8 +24,33 @@
   }
 
   let state = loadState();
+  let savedStore = loadCustomStore();
   let previousUnlocked = new Set();
 
+  let customState = {
+    active: false,
+    approved: [],
+    startSemester: 1,
+    activeSem: 1,
+    maxSct: 35,
+    placements: {},
+    pinned: [],
+    totalSemesters: data.totalSemesters,
+    currentPlanId: null,
+    currentPlanName: '',
+    trayCollapsed: false,
+    hasGenerated: false,
+  };
+
+  let lastAnimatedSiglas = new Set();
+  let moveTargetSigla = null;
+  let pendingShare = null;
+  let toastTimer = null;
+  let isGenerating = false;
+
+  /* ===========================
+     Persistencia
+     =========================== */
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -40,17 +66,78 @@
   }
 
   function saveState() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Ignorar si localStorage no está disponible
+    }
+  }
+
+  function loadCustomStore() {
+    try {
+      const raw = localStorage.getItem(CUSTOM_PLANS_KEY);
+      if (!raw) return { plans: [], activeDraft: null };
+      const parsed = JSON.parse(raw);
+      return {
+        plans: Array.isArray(parsed.plans) ? parsed.plans : [],
+        activeDraft: parsed.activeDraft && typeof parsed.activeDraft === 'object' ? parsed.activeDraft : null,
+      };
+    } catch {
+      return { plans: [], activeDraft: null };
+    }
+  }
+
+  function saveCustomStore() {
+    try {
+      localStorage.setItem(CUSTOM_PLANS_KEY, JSON.stringify(savedStore));
+    } catch {
+      // Ignorar si localStorage no está disponible
+    }
+  }
+
+  function persistActiveDraft() {
+    if (!customState.active) return;
+    savedStore.activeDraft = {
+      approved: [...customState.approved],
+      startSemester: customState.startSemester,
+      activeSem: customState.activeSem,
+      maxSct: customState.maxSct,
+      placements: { ...customState.placements },
+      pinned: [...customState.pinned],
+      totalSemesters: customState.totalSemesters,
+      currentPlanId: customState.currentPlanId,
+      currentPlanName: customState.currentPlanName,
+      hasGenerated: customState.hasGenerated,
+    };
+    saveCustomStore();
+  }
+
+  /* ===========================
+     Utilidades
+     =========================== */
+  function uid(prefix = 'plan') {
+    return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str ?? '';
+    return div.innerHTML;
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
   }
 
   function getApprovedSet() {
     return new Set(state.approved);
   }
 
-  /**
-   * Un ramo está desbloqueado si no tiene prerrequisitos o si al menos uno
-   * de sus grupos (OR) tiene todos sus prerrequisitos (AND) aprobados.
-   */
   function isUnlocked(course, approvedSet) {
     if (!course.prereqGroups || course.prereqGroups.length === 0) return true;
     return course.prereqGroups.some(group => group.every(sigla => approvedSet.has(sigla)));
@@ -68,13 +155,55 @@
     return dictado;
   }
 
+  function formatDateShort(ts) {
+    try {
+      return new Date(ts).toLocaleDateString('es-CL', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+    } catch {
+      return '';
+    }
+  }
+
+  function syncScrollLock() {
+    const navDrawer = document.getElementById('navDrawer');
+    const modalIds = ['detailModal', 'moveCourseModal', 'savedPlansModal', 'exportReadyModal'];
+    const anyModal = modalIds.some(id => {
+      const el = document.getElementById(id);
+      return el && !el.hidden;
+    });
+    const lock = Boolean((navDrawer && navDrawer.classList.contains('open')) || anyModal);
+    document.documentElement.classList.toggle('scroll-locked', lock);
+    document.body.classList.toggle('scroll-locked', lock);
+  }
+
+  function setExportPopoverOpen(open) {
+    const pop = document.getElementById('exportPopover');
+    const btn = document.getElementById('exportToggleBtn');
+    if (!pop || !btn) return;
+    pop.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+  }
+
+  function syncSavedBadges() {
+    const count = savedStore.plans.length;
+    const normBtn = document.getElementById('normalSavedPlansBtn');
+    const normCount = document.getElementById('normalSavedCount');
+    const custCount = document.getElementById('savedPlansCount');
+    if (normCount) normCount.textContent = String(count);
+    if (custCount) custCount.textContent = String(count);
+    if (normBtn) normBtn.hidden = count === 0;
+  }
+
+  /* ===========================
+     Interacciones modo normal
+     =========================== */
   function toggleCourse(sigla) {
     const approvedSet = getApprovedSet();
-    if (approvedSet.has(sigla)) {
-      approvedSet.delete(sigla);
-    } else {
-      approvedSet.add(sigla);
-    }
+    if (approvedSet.has(sigla)) approvedSet.delete(sigla);
+    else approvedSet.add(sigla);
     state.approved = Array.from(approvedSet);
     saveState();
     render(true);
@@ -85,11 +214,8 @@
     const approvedSet = getApprovedSet();
     const allApproved = semCourses.every(c => approvedSet.has(c.sigla));
     for (const c of semCourses) {
-      if (allApproved) {
-        approvedSet.delete(c.sigla);
-      } else {
-        approvedSet.add(c.sigla);
-      }
+      if (allApproved) approvedSet.delete(c.sigla);
+      else approvedSet.add(c.sigla);
     }
     state.approved = Array.from(approvedSet);
     saveState();
@@ -122,6 +248,9 @@
     });
   }
 
+  /* ===========================
+     Modal de detalle de asignatura
+     =========================== */
   function stripOuterParens(str) {
     const t = String(str ?? '').trim();
     if (!t.startsWith('(') || !t.endsWith(')')) return t;
@@ -190,7 +319,7 @@
     const header = document.getElementById('detailHeader');
     header.style.background = cat ? cat.color : '#3584cc';
 
-    document.getElementById('detailSigla').textContent = `${course.sigla} · Ramo #${course.num} · Semestre ${ROMAN[course.semester - 1]}`;
+    document.getElementById('detailSigla').textContent = `${course.sigla} · Ramo #${course.num} · Semestre ${opt.toRoman(course.semester)}`;
     document.getElementById('detailTitle').textContent = course.name;
 
     const h = course.hours || {};
@@ -205,11 +334,10 @@
       ? `${course.sct} SCT · ${course.usm} USM`
       : `${course.sct} SCT (USM no especificado)`;
 
-    const unlocks = Array.from(dependentsMap.get(course.sigla) || [])
-      .map(s => {
-        const dep = bySigla.get(s);
-        return dep ? `${dep.sigla} (${dep.name})` : s;
-      });
+    const unlocks = Array.from(dependentsMap.get(course.sigla) || []).map(s => {
+      const dep = bySigla.get(s);
+      return dep ? `${dep.sigla} (${dep.name})` : s;
+    });
 
     const prereqHtml = renderBulletSection(parsePrereqItems(course.prereqText), course.prereqText);
     const unlocksHtml = renderBulletSection(unlocks, 'Ningún ramo depende directamente de esta asignatura.');
@@ -270,25 +398,12 @@
     syncScrollLock();
   }
 
-  function syncScrollLock() {
-    const navDrawer = document.getElementById('navDrawer');
-    const detailModal = document.getElementById('detailModal');
-    const lock = Boolean(
-      (navDrawer && navDrawer.classList.contains('open')) ||
-      (detailModal && !detailModal.hidden)
-    );
-    document.documentElement.classList.toggle('scroll-locked', lock);
-    document.body.classList.toggle('scroll-locked', lock);
-  }
-
-  function escapeHtml(str) {
-    const div = document.createElement('div');
-    div.textContent = str ?? '';
-    return div.innerHTML;
-  }
-
+  /* ===========================
+     Renderizado base (modo normal)
+     =========================== */
   function renderLegend() {
     const legend = document.getElementById('categoryLegend');
+    if (!legend) return;
     legend.innerHTML = '';
     for (const [, info] of Object.entries(data.categories)) {
       const item = document.createElement('div');
@@ -301,8 +416,41 @@
     }
   }
 
+  function buildPrereqDotsHtml(course, metSet) {
+    const parts = [];
+    course.prereqGroups.forEach((group, gIdx) => {
+      if (gIdx > 0) parts.push('<span class="prereq-or">ó</span>');
+      group.forEach(reqSigla => {
+        const reqCourse = bySigla.get(reqSigla);
+        if (!reqCourse) return;
+        const reqCat = data.categories[reqCourse.category];
+        const isMet = metSet.has(reqSigla);
+        parts.push(
+          `<span class="prereq-dot${isMet ? ' met' : ''}" style="background:${reqCat ? reqCat.color : '#555'}" title="Prerrequisito: ${escapeHtml(reqCourse.sigla)} - ${escapeHtml(reqCourse.name)}">${reqCourse.num}</span>`
+        );
+      });
+    });
+    for (const coSigla of course.coreqs || []) {
+      const coCourse = bySigla.get(coSigla);
+      if (!coCourse) continue;
+      const coCat = data.categories[coCourse.category];
+      const isMet = metSet.has(coSigla);
+      parts.push(
+        `<span class="prereq-dot is-coreq${isMet ? ' met' : ''}" style="background:${coCat ? coCat.color : '#555'}" title="Correquisito: ${escapeHtml(coCourse.sigla)} - ${escapeHtml(coCourse.name)}">${coCourse.num}</span>`
+      );
+    }
+    return parts.join('');
+  }
+
   function render(animateNewlyUnlocked = false) {
+    syncSavedBadges();
+    if (customState.active) {
+      renderCustomMode();
+      return;
+    }
+
     const board = document.getElementById('mallaBoard');
+    board.classList.remove('is-custom-board');
     const approvedSet = getApprovedSet();
     const currentUnlocked = new Set();
 
@@ -348,21 +496,21 @@
       const semBtn = document.createElement('button');
       semBtn.type = 'button';
       semBtn.className = 'semester-header';
-      semBtn.title = `Clic para marcar o desmarcar todo el Semestre ${ROMAN[semNum - 1]}`;
+      semBtn.title = `Clic para marcar o desmarcar todo el Semestre ${opt.toRoman(semNum)}`;
       semBtn.style.gridColumn = String(semNum);
       semBtn.style.gridRow = '2';
       semBtn.innerHTML = `
-        <span class="sem-roman">${ROMAN[semNum - 1]}</span>
+        <span class="sem-roman">${opt.toRoman(semNum)}</span>
         <span class="sem-meta">
           <span>${semSct} SCT</span>
-          <span class="sem-parity">${semNum % 2 === 1 ? 'Impar' : 'Par'}</span>
+          <span class="sem-parity">${opt.getSemesterParity(semNum)}</span>
         </span>
       `;
       semBtn.addEventListener('click', () => toggleSemester(semNum));
       board.appendChild(semBtn);
     }
 
-    // Filas 3..N: asignaturas ubicadas en su (semestre, fila) exacta para mantener dependencias alineadas
+    // Filas 3..N: asignaturas alineadas por fila
     for (const course of data.courses) {
       const cat = data.categories[course.category];
       const approved = approvedSet.has(course.sigla);
@@ -386,30 +534,6 @@
         `${course.sigla} ${course.name}, ${course.sct} créditos SCT, se dicta en ${course.dictado}, estado: ${approved ? 'aprobado' : unlocked ? 'disponible' : 'bloqueado'}`
       );
 
-      // Círculos de prerrequisitos (y correquisitos)
-      const prereqHtmlParts = [];
-      course.prereqGroups.forEach((group, gIdx) => {
-        if (gIdx > 0) prereqHtmlParts.push('<span class="prereq-or">ó</span>');
-        group.forEach(reqSigla => {
-          const reqCourse = bySigla.get(reqSigla);
-          if (!reqCourse) return;
-          const reqCat = data.categories[reqCourse.category];
-          const isMet = approvedSet.has(reqSigla);
-          prereqHtmlParts.push(
-            `<span class="prereq-dot${isMet ? ' met' : ''}" style="background:${reqCat ? reqCat.color : '#555'}" title="Prerrequisito: ${escapeHtml(reqCourse.sigla)} - ${escapeHtml(reqCourse.name)}">${reqCourse.num}</span>`
-          );
-        });
-      });
-      for (const coSigla of course.coreqs || []) {
-        const coCourse = bySigla.get(coSigla);
-        if (!coCourse) continue;
-        const coCat = data.categories[coCourse.category];
-        const isMet = approvedSet.has(coSigla);
-        prereqHtmlParts.push(
-          `<span class="prereq-dot is-coreq${isMet ? ' met' : ''}" style="background:${coCat ? coCat.color : '#555'}" title="Correquisito: ${escapeHtml(coCourse.sigla)} - ${escapeHtml(coCourse.name)}">${coCourse.num}</span>`
-        );
-      }
-
       const creditsVal = getCourseCredits(course);
       const dictadoClass = ['Impar', 'Par', 'Ambos'].includes(course.dictado)
         ? `dictado-${course.dictado}`
@@ -428,7 +552,7 @@
           <span class="dictado-badge ${dictadoClass}" title="Semestre en que se imparte: ${escapeHtml(course.dictado)}">${escapeHtml(shortDictadoLabel(course.dictado))}</span>
         </div>
         <div class="card-foot">
-          <div class="prereq-dots">${prereqHtmlParts.join('')}</div>
+          <div class="prereq-dots">${buildPrereqDotsHtml(course, approvedSet)}</div>
           <span class="credit-box" title="${state.creditSystem === 'usm' ? 'Créditos UTFSM' : 'Créditos SCT'}">${creditsVal}</span>
         </div>
         ${approved ? '<svg class="approved-slash" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="100" x2="100" y2="0" class="slash-shadow" vector-effect="non-scaling-stroke" /><line x1="0" y1="100" x2="100" y2="0" class="slash-line" vector-effect="non-scaling-stroke" /></svg>' : ''}
@@ -484,14 +608,1229 @@
       `${unlockedCount} ${unlockedCount === 1 ? 'asignatura disponible' : 'asignaturas disponibles'} para cursar`;
   }
 
+  /* ===========================
+     Modo Malla personalizada
+     =========================== */
+  function suggestNextSemester(approvedArr) {
+    if (!approvedArr.length) return 1;
+    let maxSem = 0;
+    for (const s of approvedArr) {
+      const c = bySigla.get(s);
+      if (c && c.semester > maxSem) maxSem = c.semester;
+    }
+    return Math.min(data.totalSemesters, Math.max(1, maxSem < data.totalSemesters ? maxSem + 1 : data.totalSemesters));
+  }
+
+  function syncModeVisibility() {
+    const active = customState.active;
+    document.body.classList.toggle('custom-mode', active);
+    document.body.classList.toggle('tray-collapsed', active && customState.trayCollapsed);
+
+    document.getElementById('normalTopbarActions').hidden = active;
+    document.getElementById('customTopbarActions').hidden = !active;
+    document.getElementById('customToolbar').hidden = !active;
+    document.getElementById('pendingTray').hidden = !active;
+
+    document.getElementById('normalStateLegend').hidden = active;
+    document.getElementById('normalStatsPanel').hidden = active;
+    document.getElementById('normalFooterActions').hidden = active;
+
+    if (!active) {
+      document.getElementById('customNotices').hidden = true;
+      setExportPopoverOpen(false);
+    }
+
+    const titleEl = document.getElementById('careerTitle');
+    if (titleEl) {
+      if (!active) {
+        titleEl.textContent = 'Malla Interactiva';
+      } else {
+        titleEl.textContent = customState.currentPlanName
+          ? `Malla personalizada · ${customState.currentPlanName}`
+          : 'Malla personalizada';
+      }
+    }
+  }
+
+  function enterCustomMode(savedPlan = null) {
+    if (savedPlan) {
+      customState = {
+        active: true,
+        approved: Array.isArray(savedPlan.approved)
+          ? savedPlan.approved.filter(s => bySigla.has(s))
+          : [...state.approved],
+        startSemester: Math.max(1, Number(savedPlan.startSemester) || 1),
+        activeSem: Math.max(1, Number(savedPlan.activeSem || savedPlan.startSemester) || 1),
+        maxSct: Math.max(10, Math.min(80, Number(savedPlan.maxSct) || 35)),
+        placements: savedPlan.placements ? { ...savedPlan.placements } : {},
+        pinned: Array.isArray(savedPlan.pinned) ? [...savedPlan.pinned] : [],
+        totalSemesters: Math.max(data.totalSemesters, Number(savedPlan.totalSemesters) || data.totalSemesters),
+        currentPlanId: savedPlan.id || null,
+        currentPlanName: savedPlan.name || '',
+        trayCollapsed: false,
+        hasGenerated: Boolean(savedPlan.hasGenerated || Object.keys(savedPlan.placements || {}).length),
+      };
+    } else {
+      const approvedNow = [...state.approved];
+      const approvedNowSet = new Set(approvedNow);
+      const draft = savedStore.activeDraft;
+
+      if (draft && typeof draft === 'object') {
+        const cleanPlacements = {};
+        for (const [s, sem] of Object.entries(draft.placements || {})) {
+          if (!approvedNowSet.has(s) && bySigla.has(s)) {
+            cleanPlacements[s] = Math.max(1, Number(sem) || 1);
+          }
+        }
+        const cleanPinned = (Array.isArray(draft.pinned) ? draft.pinned : []).filter(
+          s => !approvedNowSet.has(s) && Object.prototype.hasOwnProperty.call(cleanPlacements, s)
+        );
+        const defaultSem = suggestNextSemester(approvedNow);
+        const hasAnyPlaced = Object.keys(cleanPlacements).length > 0;
+        const nextSem = hasAnyPlaced ? Math.max(1, Number(draft.activeSem) || defaultSem) : defaultSem;
+
+        customState = {
+          active: true,
+          approved: approvedNow,
+          startSemester: hasAnyPlaced ? Math.max(1, Number(draft.startSemester) || nextSem) : nextSem,
+          activeSem: nextSem,
+          maxSct: Math.max(10, Math.min(80, Number(draft.maxSct) || 35)),
+          placements: cleanPlacements,
+          pinned: cleanPinned,
+          totalSemesters: Math.max(data.totalSemesters, Number(draft.totalSemesters) || data.totalSemesters, nextSem),
+          currentPlanId: draft.currentPlanId || null,
+          currentPlanName: draft.currentPlanName || '',
+          trayCollapsed: false,
+          hasGenerated: Boolean(draft.hasGenerated && hasAnyPlaced),
+        };
+      } else {
+        const defaultSem = suggestNextSemester(approvedNow);
+        customState = {
+          active: true,
+          approved: approvedNow,
+          startSemester: defaultSem,
+          activeSem: defaultSem,
+          maxSct: 35,
+          placements: {},
+          pinned: [],
+          totalSemesters: data.totalSemesters,
+          currentPlanId: null,
+          currentPlanName: '',
+          trayCollapsed: false,
+          hasGenerated: false,
+        };
+      }
+    }
+
+    // Colapsar cajón automáticamente si todos los pendientes ya están ubicados
+    const pendingInTrayCount = getTrayCourses().length;
+    customState.trayCollapsed = pendingInTrayCount === 0 && Object.keys(customState.placements).length > 0;
+
+    lastAnimatedSiglas = new Set();
+    syncModeVisibility();
+    persistActiveDraft();
+    renderCustomMode();
+    scrollToSemesterColumn(customState.activeSem);
+  }
+
+  function exitCustomMode() {
+    persistActiveDraft();
+    customState.active = false;
+    document.body.classList.remove('custom-thinking');
+    syncModeVisibility();
+    render(false);
+  }
+
+  function getEffectiveTotalSemesters() {
+    let highest = Math.max(data.totalSemesters, customState.totalSemesters, customState.activeSem);
+    for (const sem of Object.values(customState.placements)) {
+      if (sem > highest) highest = sem;
+    }
+    return highest;
+  }
+
+  function getTrayCourses() {
+    const approvedSet = new Set(customState.approved);
+    return data.courses.filter(
+      c => !approvedSet.has(c.sigla) && !Object.prototype.hasOwnProperty.call(customState.placements, c.sigla)
+    );
+  }
+
+  function setActiveSem(newSem, shouldScroll = true) {
+    const maxCols = getEffectiveTotalSemesters();
+    const clamped = Math.max(1, Math.min(maxCols, Math.floor(Number(newSem) || 1)));
+    customState.activeSem = clamped;
+
+    // Si todavía no hay ramos ubicados, el semestre seleccionado es el inicio del optimizador
+    const placedSems = Object.values(customState.placements);
+    if (!placedSems.length) {
+      customState.startSemester = clamped;
+    } else {
+      customState.startSemester = Math.min(clamped, ...placedSems);
+    }
+
+    lastAnimatedSiglas = new Set();
+    persistActiveDraft();
+    renderCustomMode();
+    if (shouldScroll) scrollToSemesterColumn(clamped);
+  }
+
+  function addExtraSemesterColumn() {
+    const nextTotal = getEffectiveTotalSemesters() + 1;
+    customState.totalSemesters = nextTotal;
+    customState.activeSem = nextTotal;
+    persistActiveDraft();
+    renderCustomMode();
+    scrollToSemesterColumn(nextTotal);
+    showToast(`Semestre ${opt.toRoman(nextTotal)} agregado`);
+  }
+
+  function scrollToSemesterColumn(semNum) {
+    requestAnimationFrame(() => {
+      const scroller = document.getElementById('mallaScrollContainer');
+      const col = document.querySelector(`.custom-col-stack[data-sem="${semNum}"]`);
+      if (!scroller || !col) return;
+      const targetLeft = col.offsetLeft - scroller.clientWidth / 2 + col.offsetWidth / 2;
+      scroller.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+    });
+  }
+
+  function placeCourseManually(sigla, targetSem) {
+    const approvedSet = new Set(customState.approved);
+    if (approvedSet.has(sigla) || !bySigla.has(sigla)) return;
+
+    const sem = Math.max(1, Math.floor(Number(targetSem) || customState.activeSem));
+    customState.placements[sigla] = sem;
+    if (!customState.pinned.includes(sigla)) {
+      customState.pinned.push(sigla);
+    }
+    if (sem > customState.totalSemesters) customState.totalSemesters = sem;
+
+    const allPlacedSems = Object.values(customState.placements);
+    customState.startSemester = Math.min(customState.activeSem, ...allPlacedSems);
+
+    lastAnimatedSiglas = new Set([sigla]);
+    persistActiveDraft();
+    renderCustomMode();
+
+    // Alerta suave sin bloquear si el ramo o semestre tiene alguna advertencia
+    const evalRes = opt.evaluatePlanWarnings({
+      courses: data.courses,
+      approvedSiglas: customState.approved,
+      placements: customState.placements,
+      maxSct: customState.maxSct,
+    });
+    const cWarns = evalRes.courseWarnings[sigla] || [];
+    const semStat = evalRes.semesterStats[sem];
+    const alerts = cWarns.map(w => w.text);
+    if (semStat && semStat.overLimit) {
+      alerts.push(`Semestre ${opt.toRoman(sem)} supera el tope (${semStat.sct}/${customState.maxSct} SCT)`);
+    }
+    if (alerts.length) {
+      showToast(`Aviso: ${alerts[0]}`);
+    }
+  }
+
+  function removeCourseToTray(sigla) {
+    delete customState.placements[sigla];
+    customState.pinned = customState.pinned.filter(s => s !== sigla);
+    if (Object.keys(customState.placements).length === 0) {
+      customState.hasGenerated = false;
+      customState.startSemester = customState.activeSem;
+    }
+    if (customState.trayCollapsed) {
+      customState.trayCollapsed = false;
+      syncModeVisibility();
+    }
+    lastAnimatedSiglas = new Set();
+    persistActiveDraft();
+    renderCustomMode();
+  }
+
+  function resetCustomPlan() {
+    if (!Object.keys(customState.placements).length) {
+      showToast('El cajón ya tiene todos tus ramos pendientes');
+      return;
+    }
+    customState.placements = {};
+    customState.pinned = [];
+    customState.totalSemesters = Math.max(data.totalSemesters, customState.activeSem);
+    customState.startSemester = customState.activeSem;
+    customState.hasGenerated = false;
+    customState.trayCollapsed = false;
+    lastAnimatedSiglas = new Set();
+    syncModeVisibility();
+    persistActiveDraft();
+    renderCustomMode();
+    showToast('Ramos devueltos al cajón');
+  }
+
+  function runAutoGenerate() {
+    if (isGenerating) return;
+    const approvedSet = new Set(customState.approved);
+    const totalPending = data.courses.filter(c => !approvedSet.has(c.sigla)).length;
+    if (totalPending === 0) {
+      showToast('¡Ya tienes aprobados todos los ramos de la malla!');
+      return;
+    }
+
+    isGenerating = true;
+    const genBtn = document.getElementById('generatePlanBtn');
+    if (genBtn) genBtn.disabled = true;
+    document.body.classList.add('custom-thinking');
+
+    // Construir mapa solo con los ramos fijados manualmente
+    const pinnedMap = {};
+    const pinnedSems = [];
+    for (const s of customState.pinned) {
+      if (!approvedSet.has(s) && customState.placements[s]) {
+        pinnedMap[s] = customState.placements[s];
+        pinnedSems.push(customState.placements[s]);
+      }
+    }
+
+    const effectiveStart = pinnedSems.length
+      ? Math.min(customState.activeSem, ...pinnedSems)
+      : customState.activeSem;
+
+    setTimeout(() => {
+      const result = opt.optimizePlan({
+        courses: data.courses,
+        approvedSiglas: customState.approved,
+        pinnedMap,
+        startSemester: effectiveStart,
+        maxSct: customState.maxSct,
+        baseSemesters: data.totalSemesters,
+      });
+
+      // Animar los ramos recién ubicados automáticamente
+      const newlyPlaced = new Set();
+      for (const sigla of Object.keys(result.placements)) {
+        if (!Object.prototype.hasOwnProperty.call(pinnedMap, sigla)) {
+          newlyPlaced.add(sigla);
+        }
+      }
+
+      customState.placements = result.placements;
+      customState.startSemester = effectiveStart;
+      customState.totalSemesters = result.totalSemesters;
+      customState.hasGenerated = true;
+      lastAnimatedSiglas = newlyPlaced;
+
+      if (getTrayCourses().length === 0) {
+        customState.trayCollapsed = true;
+      }
+
+      isGenerating = false;
+      if (genBtn) genBtn.disabled = false;
+      document.body.classList.remove('custom-thinking');
+
+      syncModeVisibility();
+      persistActiveDraft();
+      renderCustomMode();
+
+      let maxPlacedSem = effectiveStart;
+      for (const sem of Object.values(result.placements)) {
+        if (sem > maxPlacedSem) maxPlacedSem = sem;
+      }
+      const spanSems = maxPlacedSem - effectiveStart + 1;
+      showToast(
+        `Malla generada: ${spanSems} ${spanSems === 1 ? 'semestre' : 'semestres'} (egreso en Semestre ${opt.toRoman(maxPlacedSem)})`
+      );
+    }, 520);
+  }
+
+  /* ===========================
+     Renderizado del modo Malla personalizada
+     =========================== */
+  function renderCustomMode() {
+    syncModeVisibility();
+    syncSavedBadges();
+
+    const totalSemesters = getEffectiveTotalSemesters();
+    if (customState.activeSem > totalSemesters) customState.activeSem = totalSemesters;
+
+    // Sincronizar toolbar superior
+    const slider = document.getElementById('activeSemSlider');
+    if (slider) {
+      slider.max = String(totalSemesters);
+      slider.value = String(customState.activeSem);
+    }
+    const prevBtn = document.getElementById('prevSemBtn');
+    const nextBtn = document.getElementById('nextSemBtn');
+    if (prevBtn) prevBtn.disabled = customState.activeSem <= 1;
+    if (nextBtn) nextBtn.disabled = customState.activeSem >= totalSemesters;
+
+    const semLabelText = `Semestre ${opt.toRoman(customState.activeSem)} · ${opt.getSemesterParity(customState.activeSem)}`;
+    const activeSemLabel = document.getElementById('activeSemLabel');
+    if (activeSemLabel) activeSemLabel.textContent = semLabelText;
+    const trayTarget = document.getElementById('trayTargetPill');
+    if (trayTarget) trayTarget.textContent = `Insertando en ${semLabelText}`;
+
+    const sctInput = document.getElementById('maxSctInput');
+    if (sctInput && document.activeElement !== sctInput) {
+      sctInput.value = String(customState.maxSct);
+    }
+
+    const evaluation = opt.evaluatePlanWarnings({
+      courses: data.courses,
+      approvedSiglas: customState.approved,
+      placements: customState.placements,
+      maxSct: customState.maxSct,
+    });
+
+    renderCustomNotices(evaluation);
+    renderCustomBoard(totalSemesters, evaluation);
+    renderPendingTray();
+  }
+
+  function renderCustomNotices(evaluation) {
+    const container = document.getElementById('customNotices');
+    if (!container) return;
+    container.innerHTML = '';
+
+    const placedEntries = Object.entries(customState.placements);
+    const hasPlaced = placedEntries.length > 0;
+    const trayCount = getTrayCourses().length;
+    const htmlParts = [];
+
+    // Resumen compacto una vez hay ramos planificados
+    if (hasPlaced) {
+      const sems = placedEntries.map(([, s]) => s);
+      const minSem = Math.min(...sems);
+      const maxSem = Math.max(...sems);
+      const span = maxSem - minSem + 1;
+      const statusText = trayCount === 0
+        ? `Plan completo: ${span} ${span === 1 ? 'semestre' : 'semestres'} restantes (Sem. ${opt.toRoman(minSem)} a ${opt.toRoman(maxSem)})`
+        : `${placedEntries.length} ${placedEntries.length === 1 ? 'ramo ubicado' : 'ramos ubicados'} · ${trayCount} en el cajón`;
+      const warnTag = evaluation.totalWarnings > 0
+        ? `<span>⚠ ${evaluation.totalWarnings} ${evaluation.totalWarnings === 1 ? 'alerta suave' : 'alertas suaves'}</span>`
+        : '<span>Sin alertas</span>';
+      htmlParts.push(`
+        <div class="notice-card notice-summary">
+          <span>${escapeHtml(statusText)}</span>
+          ${warnTag}
+        </div>
+      `);
+    }
+
+    // Alertas suaves (créditos, prerrequisitos, paridad)
+    const softItems = [];
+    for (const sw of evaluation.semesterWarnings) {
+      softItems.push(sw.text);
+    }
+    for (const [sigla, warns] of Object.entries(evaluation.courseWarnings)) {
+      const c = bySigla.get(sigla);
+      const sem = customState.placements[sigla];
+      for (const w of warns) {
+        softItems.push(`${c ? c.sigla : sigla} (Sem. ${opt.toRoman(sem)}): ${w.text}`);
+      }
+    }
+    if (softItems.length) {
+      const preview = softItems.slice(0, 4).map(t => escapeHtml(t)).join('<br />');
+      const more = softItems.length > 4
+        ? `<br /><em>…y ${softItems.length - 4} más (haz clic en los ramos con ⚠ para ver detalle).</em>`
+        : '';
+      htmlParts.push(`
+        <div class="notice-card notice-warning">
+          <span class="notice-badge">⚠</span>
+          <div><strong>Alertas suaves (no bloquean):</strong><br />${preview}${more}</div>
+        </div>
+      `);
+    }
+
+    // Avisos del optimizador (CIVOE / No especificado) cuando ya se generó o hay ramos CIVOE/No espec. ubicados
+    const showNotices = customState.hasGenerated || placedEntries.some(([s]) => {
+      const c = bySigla.get(s);
+      return c && (opt.isCivoe(c) || c.dictado === 'No especificado');
+    });
+    if (showNotices && evaluation.notices.length) {
+      for (const n of evaluation.notices) {
+        htmlParts.push(`
+          <div class="notice-card notice-info">
+            <span class="notice-badge">ℹ</span>
+            <div><strong>${escapeHtml(n.title)}:</strong> ${escapeHtml(n.message)}</div>
+          </div>
+        `);
+      }
+    }
+
+    if (!htmlParts.length) {
+      container.hidden = true;
+      return;
+    }
+    container.hidden = false;
+    container.innerHTML = htmlParts.join('');
+  }
+
+  function renderCustomBoard(totalSemesters, evaluation) {
+    const board = document.getElementById('mallaBoard');
+    board.classList.add('is-custom-board');
+    board.innerHTML = '';
+
+    const totalYears = Math.ceil(totalSemesters / 2);
+    board.style.gridTemplateColumns = `repeat(${totalSemesters}, var(--card-width))`;
+    board.style.gridTemplateRows = 'auto auto auto';
+
+    const approvedSet = new Set(customState.approved);
+    const pinnedSet = new Set(customState.pinned);
+
+    // Fila 1: encabezados de años (extensible automáticamente a Año 7, Año 8, ...)
+    for (let y = 1; y <= totalYears; y++) {
+      const startCol = (y - 1) * 2 + 1;
+      const spanCols = Math.min(2, totalSemesters - startCol + 1);
+      const yearHeader = document.createElement('div');
+      yearHeader.className = 'year-header';
+      yearHeader.textContent = `Año ${y}`;
+      yearHeader.style.gridColumn = `${startCol} / span ${spanCols}`;
+      yearHeader.style.gridRow = '1';
+      board.appendChild(yearHeader);
+    }
+
+    // Fila 2: encabezados de semestres clickeables para mover la barra
+    for (let semNum = 1; semNum <= totalSemesters; semNum++) {
+      const stat = evaluation.semesterStats[semNum];
+      const plannedSct = stat ? stat.sct : 0;
+      const overLimit = Boolean(stat && stat.overLimit);
+      const isActive = semNum === customState.activeSem;
+
+      const semBtn = document.createElement('button');
+      semBtn.type = 'button';
+      semBtn.className = `semester-header${isActive ? ' is-active-column' : ''}${overLimit ? ' sem-sct-over' : ''}`;
+      semBtn.title = `Seleccionar Semestre ${opt.toRoman(semNum)} (${opt.getSemesterParity(semNum)})`;
+      semBtn.style.gridColumn = String(semNum);
+      semBtn.style.gridRow = '2';
+      semBtn.innerHTML = `
+        <span class="sem-roman">${opt.toRoman(semNum)}</span>
+        <span class="sem-meta">
+          <span class="sem-sct-val">${plannedSct} SCT</span>
+          <span class="sem-parity">${opt.getSemesterParity(semNum)}</span>
+        </span>
+      `;
+      semBtn.addEventListener('click', () => setActiveSem(semNum, false));
+      board.appendChild(semBtn);
+    }
+
+    // Agrupar aprobados (en su columna original) y planificados (en su columna asignada)
+    const approvedByCol = new Map();
+    const plannedByCol = new Map();
+    for (let s = 1; s <= totalSemesters; s++) {
+      approvedByCol.set(s, []);
+      plannedByCol.set(s, []);
+    }
+
+    for (const c of data.courses) {
+      if (approvedSet.has(c.sigla)) {
+        const colList = approvedByCol.get(c.semester);
+        if (colList) colList.push(c);
+      } else if (Object.prototype.hasOwnProperty.call(customState.placements, c.sigla)) {
+        const targetCol = customState.placements[c.sigla];
+        if (!plannedByCol.has(targetCol)) plannedByCol.set(targetCol, []);
+        plannedByCol.get(targetCol).push(c);
+      }
+    }
+
+    // Fila 3: pilas verticales por columna
+    let flyIdx = 0;
+    const completedCumulative = new Set(approvedSet);
+
+    for (let semNum = 1; semNum <= totalSemesters; semNum++) {
+      const stack = document.createElement('div');
+      const isActive = semNum === customState.activeSem;
+      const isPast = semNum < customState.startSemester && (plannedByCol.get(semNum) || []).length === 0;
+      stack.className = `custom-col-stack${isActive ? ' is-active-column' : ''}${isPast ? ' is-past-col' : ''}`;
+      stack.dataset.sem = String(semNum);
+      stack.style.gridColumn = String(semNum);
+      stack.style.gridRow = '3';
+
+      const appList = (approvedByCol.get(semNum) || []).sort((a, b) => (a.row || 0) - (b.row || 0));
+      const planList = (plannedByCol.get(semNum) || []).sort((a, b) => a.semester - b.semester || a.num - b.num);
+
+      // 1. Ramos aprobados (tachados en rojo, solo lectura visual en modo personalizado)
+      for (const course of appList) {
+        const cat = data.categories[course.category];
+        const card = document.createElement('div');
+        card.className = 'course-card state-approved is-custom-approved';
+        card.dataset.sigla = course.sigla;
+        card.style.setProperty('--cat-color', cat ? cat.color : '#3584cc');
+        const dictadoClass = ['Impar', 'Par', 'Ambos'].includes(course.dictado)
+          ? `dictado-${course.dictado}`
+          : '';
+        card.innerHTML = `
+          <div class="card-head">
+            <span class="card-sigla">${escapeHtml(course.sigla)}</span>
+            <span class="card-head-right">
+              <span class="card-num">${course.num}</span>
+              <button type="button" class="card-info-btn" title="Ver programa y requisitos" aria-label="Información de ${escapeHtml(course.name)}">i</button>
+            </span>
+          </div>
+          <div class="card-body">
+            <div class="card-name">${escapeHtml(course.name)}</div>
+            <span class="dictado-badge ${dictadoClass}">${escapeHtml(shortDictadoLabel(course.dictado))}</span>
+          </div>
+          <div class="card-foot">
+            <div class="prereq-dots">${buildPrereqDotsHtml(course, approvedSet)}</div>
+            <span class="credit-box" title="Créditos SCT">${course.sct}</span>
+          </div>
+          <svg class="approved-slash" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="0" y1="100" x2="100" y2="0" class="slash-shadow" vector-effect="non-scaling-stroke" />
+            <line x1="0" y1="100" x2="100" y2="0" class="slash-line" vector-effect="non-scaling-stroke" />
+          </svg>
+        `;
+        card.querySelector('.card-info-btn').addEventListener('click', e => {
+          e.stopPropagation();
+          openDetailModal(course);
+        });
+        stack.appendChild(card);
+      }
+
+      // 2. Ramos planificados (clickeables para mover, fijar/soltar o devolver al cajón)
+      for (const course of planList) {
+        const cat = data.categories[course.category];
+        const warns = evaluation.courseWarnings[course.sigla] || [];
+        const isPinned = pinnedSet.has(course.sigla);
+        const shouldAnimate = lastAnimatedSiglas.has(course.sigla);
+        const dictadoClass = ['Impar', 'Par', 'Ambos'].includes(course.dictado)
+          ? `dictado-${course.dictado}`
+          : '';
+
+        const card = document.createElement('div');
+        card.className = `course-card state-unlocked is-planned${isPinned ? ' is-pinned' : ''}${warns.length ? ' has-soft-warning' : ''}${shouldAnimate ? ' card-fly-in' : ''}`;
+        if (shouldAnimate) {
+          card.style.animationDelay = `${Math.min(flyIdx * 28, 420)}ms`;
+          flyIdx++;
+        }
+        card.dataset.sigla = course.sigla;
+        card.style.setProperty('--cat-color', cat ? cat.color : '#3584cc');
+        card.setAttribute('role', 'button');
+        card.setAttribute('tabindex', '0');
+        card.title = warns.length
+          ? `${warns.map(w => w.text).join(' · ')} — Clic para mover o devolver al cajón`
+          : 'Clic para mover a otro semestre o devolver al cajón';
+
+        const warnBadge = warns.length
+          ? `<span class="card-warn-badge" title="${escapeHtml(warns.map(w => w.text).join(' · '))}">!</span>`
+          : '';
+        const pinBadge = isPinned
+          ? '<span class="card-pin-badge" title="Ramo fijado manualmente">★</span>'
+          : '';
+
+        card.innerHTML = `
+          <div class="card-head">
+            <span class="card-sigla">${escapeHtml(course.sigla)}</span>
+            <span class="card-head-right">
+              ${warnBadge}
+              ${pinBadge}
+              <button type="button" class="card-info-btn" title="Ver programa y requisitos" aria-label="Información de ${escapeHtml(course.name)}">i</button>
+            </span>
+          </div>
+          <div class="card-body">
+            <div class="card-name">${escapeHtml(course.name)}</div>
+            <span class="dictado-badge ${dictadoClass}">${escapeHtml(shortDictadoLabel(course.dictado))}</span>
+          </div>
+          <div class="card-foot">
+            <div class="prereq-dots">${buildPrereqDotsHtml(course, completedCumulative)}</div>
+            <span class="credit-box" title="Créditos SCT">${course.sct}</span>
+          </div>
+        `;
+
+        card.querySelector('.card-info-btn').addEventListener('click', e => {
+          e.stopPropagation();
+          openDetailModal(course);
+        });
+        card.addEventListener('click', () => openMoveCourseModal(course.sigla));
+        card.addEventListener('keydown', e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openMoveCourseModal(course.sigla);
+          }
+        });
+        card.addEventListener('mouseenter', () => highlightRelations(course.sigla));
+        card.addEventListener('mouseleave', clearRelations);
+
+        stack.appendChild(card);
+      }
+
+      if (!appList.length && !planList.length && isActive) {
+        const emptyHint = document.createElement('div');
+        emptyHint.className = 'custom-col-empty';
+        emptyHint.textContent = 'Haz clic en un ramo del cajón para añadirlo aquí';
+        stack.appendChild(emptyHint);
+      }
+
+      for (const c of planList) completedCumulative.add(c.sigla);
+      board.appendChild(stack);
+    }
+
+    lastAnimatedSiglas = new Set();
+  }
+
+  function renderPendingTray() {
+    const trayEl = document.getElementById('pendingTray');
+    const listEl = document.getElementById('pendingTrayList');
+    const emptyEl = document.getElementById('pendingTrayEmpty');
+    const countEl = document.getElementById('pendingTrayCount');
+    const toggleBtn = document.getElementById('toggleTrayBtn');
+    const toggleLabel = document.getElementById('toggleTrayLabel');
+
+    if (!trayEl || !listEl) return;
+
+    trayEl.classList.toggle('is-collapsed', customState.trayCollapsed);
+    document.body.classList.toggle('tray-collapsed', customState.active && customState.trayCollapsed);
+    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', String(!customState.trayCollapsed));
+    if (toggleLabel) toggleLabel.textContent = customState.trayCollapsed ? 'Abrir cajón' : 'Ocultar';
+
+    const pending = getTrayCourses();
+    if (countEl) countEl.textContent = String(pending.length);
+
+    listEl.innerHTML = '';
+    if (!pending.length) {
+      if (emptyEl) emptyEl.hidden = false;
+      return;
+    }
+    if (emptyEl) emptyEl.hidden = true;
+
+    // Conjuntos de ramos completados antes del semestre activo y en el mismo semestre activo
+    const completedBeforeActive = new Set(customState.approved);
+    const sameActiveSem = new Set();
+    for (const [s, sem] of Object.entries(customState.placements)) {
+      if (sem < customState.activeSem) completedBeforeActive.add(s);
+      else if (sem === customState.activeSem) sameActiveSem.add(s);
+    }
+
+    // Clasificar pendientes: disponibles ahora en activeSem primero, luego el resto
+    const enriched = pending.map(c => {
+      const reqCheck = opt.getUnmetPrereqs(c, completedBeforeActive, sameActiveSem);
+      const parityOk = opt.isParityCompatible(c, customState.activeSem);
+      const ready = reqCheck.met && parityOk;
+      return { course: c, reqCheck, parityOk, ready };
+    });
+
+    enriched.sort((a, b) => {
+      if (a.ready !== b.ready) return a.ready ? -1 : 1;
+      if (a.reqCheck.met !== b.reqCheck.met) return a.reqCheck.met ? -1 : 1;
+      if (a.course.semester !== b.course.semester) return a.course.semester - b.course.semester;
+      return a.course.num - b.course.num;
+    });
+
+    for (const item of enriched) {
+      const c = item.course;
+      const cat = data.categories[c.category];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `tray-card ${item.ready ? 'is-ready' : 'is-caution'}`;
+      btn.style.setProperty('--cat-color', cat ? cat.color : '#3584cc');
+
+      let flagHtml = '';
+      if (!item.reqCheck.met) {
+        flagHtml = '<span class="tray-flag tray-flag-warn">Falta req.</span>';
+      } else if (!item.parityOk) {
+        flagHtml = `<span class="tray-flag tray-flag-warn">Solo ${escapeHtml(c.dictado)}</span>`;
+      } else {
+        flagHtml = `<span class="tray-flag">${escapeHtml(shortDictadoLabel(c.dictado))}</span>`;
+      }
+
+      btn.title = `Insertar ${c.sigla} (${c.name}) en Semestre ${opt.toRoman(customState.activeSem)}`;
+      btn.innerHTML = `
+        <div class="tray-card-top">
+          <span>${escapeHtml(c.sigla)}</span>
+          <span>${c.sct} SCT</span>
+        </div>
+        <div class="tray-card-name">${escapeHtml(c.name)}</div>
+        <div class="tray-card-foot">
+          <span>Sem. ${opt.toRoman(c.semester)}</span>
+          ${flagHtml}
+        </div>
+      `;
+
+      btn.addEventListener('click', () => placeCourseManually(c.sigla, customState.activeSem));
+      listEl.appendChild(btn);
+    }
+  }
+
+  /* ===========================
+     Modal mover / ajustar ramo planificado
+     =========================== */
+  function openMoveCourseModal(sigla) {
+    const course = bySigla.get(sigla);
+    if (!course) return;
+    moveTargetSigla = sigla;
+
+    const currentSem = customState.placements[sigla] || customState.activeSem;
+    const isPinned = customState.pinned.includes(sigla);
+    const cat = data.categories[course.category];
+
+    document.getElementById('moveCourseHeader').style.background = cat ? cat.color : '#3584cc';
+    document.getElementById('moveCourseSigla').textContent = `${course.sigla} · ${course.sct} SCT · ${course.dictado}`;
+    document.getElementById('moveCourseTitle').textContent = course.name;
+
+    const evaluation = opt.evaluatePlanWarnings({
+      courses: data.courses,
+      approvedSiglas: customState.approved,
+      placements: customState.placements,
+      maxSct: customState.maxSct,
+    });
+    const warns = evaluation.courseWarnings[sigla] || [];
+    const semStat = evaluation.semesterStats[currentSem];
+    const warnBox = document.getElementById('moveCourseWarnings');
+    const warnMsgs = warns.map(w => w.text);
+    if (semStat && semStat.overLimit) {
+      warnMsgs.push(`Semestre ${opt.toRoman(currentSem)} tiene ${semStat.sct}/${customState.maxSct} SCT (+${semStat.diff})`);
+    }
+    if (warnMsgs.length) {
+      warnBox.hidden = false;
+      warnBox.innerHTML = warnMsgs.map(m => `<div class="move-warning-item">⚠ ${escapeHtml(m)}</div>`).join('');
+    } else {
+      warnBox.hidden = true;
+      warnBox.innerHTML = '';
+    }
+
+    const grid = document.getElementById('moveCourseSemGrid');
+    grid.innerHTML = '';
+    const totalCols = getEffectiveTotalSemesters();
+
+    for (let s = 1; s <= totalCols; s++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const mismatch = !opt.isParityCompatible(course, s);
+      btn.className = `move-sem-btn${s === currentSem ? ' is-current' : ''}${mismatch ? ' is-mismatch' : ''}`;
+      btn.innerHTML = `${opt.toRoman(s)}<span>${opt.getSemesterParity(s)}</span>`;
+      btn.addEventListener('click', () => {
+        placeCourseManually(sigla, s);
+        closeMoveCourseModal();
+      });
+      grid.appendChild(btn);
+    }
+
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'move-sem-btn';
+    addBtn.innerHTML = `+ ${opt.toRoman(totalCols + 1)}<span>Nuevo</span>`;
+    addBtn.addEventListener('click', () => {
+      customState.totalSemesters = totalCols + 1;
+      placeCourseManually(sigla, totalCols + 1);
+      closeMoveCourseModal();
+    });
+    grid.appendChild(addBtn);
+
+    const pinBtn = document.getElementById('togglePinCourseBtn');
+    pinBtn.textContent = isPinned ? 'Soltar fijación (★)' : 'Fijar en este semestre';
+
+    document.getElementById('moveCourseModal').hidden = false;
+    syncScrollLock();
+  }
+
+  function closeMoveCourseModal() {
+    document.getElementById('moveCourseModal').hidden = true;
+    moveTargetSigla = null;
+    syncScrollLock();
+  }
+
+  /* ===========================
+     Modal de versiones guardadas
+     =========================== */
+  function openSavedPlansModal() {
+    setExportPopoverOpen(false);
+    const form = document.getElementById('savePlanForm');
+    const divider = document.querySelector('.saved-divider');
+    const nameInput = document.getElementById('savePlanNameInput');
+    const overwriteBtn = document.getElementById('overwritePlanBtn');
+
+    // Solo mostrar el formulario de guardado si estamos en modo Malla personalizada
+    if (form) form.hidden = !customState.active;
+    if (divider) divider.hidden = !customState.active;
+
+    if (customState.active) {
+      if (nameInput) {
+        nameInput.value = customState.currentPlanName || '';
+      }
+      const existing = customState.currentPlanId
+        ? savedStore.plans.find(p => p.id === customState.currentPlanId)
+        : null;
+      if (overwriteBtn) {
+        overwriteBtn.hidden = !existing;
+        if (existing) overwriteBtn.textContent = `Actualizar "${existing.name}"`;
+      }
+    }
+
+    renderSavedPlansList();
+    document.getElementById('savedPlansModal').hidden = false;
+    syncScrollLock();
+  }
+
+  function closeSavedPlansModal() {
+    document.getElementById('savedPlansModal').hidden = true;
+    syncScrollLock();
+  }
+
+  function renderSavedPlansList() {
+    const listEl = document.getElementById('savedPlansList');
+    const emptyEl = document.getElementById('savedPlansEmpty');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+
+    if (!savedStore.plans.length) {
+      if (emptyEl) emptyEl.hidden = false;
+      return;
+    }
+    if (emptyEl) emptyEl.hidden = true;
+
+    const sorted = [...savedStore.plans].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    for (const plan of sorted) {
+      const isCurrent = customState.active && customState.currentPlanId === plan.id;
+      const placedCount = Object.keys(plan.placements || {}).length;
+      const totalSems = Math.max(data.totalSemesters, Number(plan.totalSemesters) || data.totalSemesters);
+
+      const row = document.createElement('div');
+      row.className = `saved-plan-item${isCurrent ? ' is-active' : ''}`;
+      row.innerHTML = `
+        <div class="saved-plan-info">
+          <div class="saved-plan-name">${escapeHtml(plan.name)}</div>
+          <div class="saved-plan-meta">${totalSems} sem. · Tope ${plan.maxSct || 35} SCT · ${placedCount} ramos · ${escapeHtml(formatDateShort(plan.updatedAt))}</div>
+        </div>
+        <div class="saved-plan-btns">
+          <button type="button" class="saved-mini-btn saved-mini-btn-primary open-plan-btn">Abrir</button>
+          <button type="button" class="saved-mini-btn rename-plan-btn" title="Renombrar">✎</button>
+          <button type="button" class="saved-mini-btn saved-mini-btn-del delete-plan-btn" title="Eliminar">✕</button>
+        </div>
+      `;
+
+      row.querySelector('.open-plan-btn').addEventListener('click', () => {
+        closeSavedPlansModal();
+        enterCustomMode(plan);
+        showToast(`Malla "${plan.name}" cargada`);
+      });
+
+      row.querySelector('.rename-plan-btn').addEventListener('click', () => {
+        const nextName = prompt('Nuevo nombre para esta malla personalizada:', plan.name);
+        if (!nextName || !nextName.trim()) return;
+        plan.name = nextName.trim().slice(0, 55);
+        plan.updatedAt = Date.now();
+        if (customState.currentPlanId === plan.id) {
+          customState.currentPlanName = plan.name;
+          syncModeVisibility();
+          persistActiveDraft();
+        }
+        saveCustomStore();
+        renderSavedPlansList();
+        showToast('Nombre actualizado');
+      });
+
+      row.querySelector('.delete-plan-btn').addEventListener('click', () => {
+        if (!confirm(`¿Eliminar la malla guardada "${plan.name}"?`)) return;
+        savedStore.plans = savedStore.plans.filter(p => p.id !== plan.id);
+        if (customState.currentPlanId === plan.id) {
+          customState.currentPlanId = null;
+          customState.currentPlanName = '';
+          syncModeVisibility();
+          persistActiveDraft();
+        }
+        saveCustomStore();
+        syncSavedBadges();
+        renderSavedPlansList();
+        showToast('Versión eliminada');
+      });
+
+      listEl.appendChild(row);
+    }
+  }
+
+  function buildPlanSnapshot(id, name) {
+    return {
+      id,
+      name,
+      updatedAt: Date.now(),
+      approved: [...customState.approved],
+      startSemester: customState.startSemester,
+      activeSem: customState.activeSem,
+      maxSct: customState.maxSct,
+      placements: { ...customState.placements },
+      pinned: [...customState.pinned],
+      totalSemesters: getEffectiveTotalSemesters(),
+      hasGenerated: customState.hasGenerated,
+    };
+  }
+
+  function handleSaveNewPlan(e) {
+    e.preventDefault();
+    if (!customState.active) return;
+    const input = document.getElementById('savePlanNameInput');
+    const rawName = input ? input.value.trim() : '';
+    const defaultName = `Malla ${savedStore.plans.length + 1} (${customState.maxSct} SCT)`;
+    const name = (rawName || defaultName).slice(0, 55);
+
+    const newPlan = buildPlanSnapshot(uid('malla'), name);
+    savedStore.plans.push(newPlan);
+    customState.currentPlanId = newPlan.id;
+    customState.currentPlanName = newPlan.name;
+
+    saveCustomStore();
+    persistActiveDraft();
+    syncSavedBadges();
+    syncModeVisibility();
+    closeSavedPlansModal();
+    showToast(`Guardada como "${name}"`);
+  }
+
+  function handleOverwriteCurrentPlan() {
+    if (!customState.active || !customState.currentPlanId) return;
+    const idx = savedStore.plans.findIndex(p => p.id === customState.currentPlanId);
+    if (idx === -1) return;
+    const input = document.getElementById('savePlanNameInput');
+    const name = (input && input.value.trim() ? input.value.trim() : savedStore.plans[idx].name).slice(0, 55);
+    savedStore.plans[idx] = buildPlanSnapshot(customState.currentPlanId, name);
+    customState.currentPlanName = name;
+    saveCustomStore();
+    persistActiveDraft();
+    syncModeVisibility();
+    closeSavedPlansModal();
+    showToast(`"${name}" actualizada`);
+  }
+
+  /* ===========================
+     Exportar a PNG completa y Compartir (seguro para Samsung Internet)
+     =========================== */
+  function dataUrlToBlob(dataUrl) {
+    const parts = dataUrl.split(',');
+    const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/png';
+    const bin = atob(parts[1]);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+  }
+
+  async function ensureHtml2Canvas() {
+    if (typeof window.html2canvas === 'function') return true;
+    try {
+      await new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://unpkg.com/html2canvas@1.4.1/dist/html2canvas.min.js';
+        s.onload = resolve;
+        s.onerror = reject;
+        document.head.appendChild(s);
+      });
+      return typeof window.html2canvas === 'function';
+    } catch {
+      return false;
+    }
+  }
+
+  async function generateMallaPngBlob() {
+    const board = document.getElementById('mallaBoard');
+    const legend = document.getElementById('categoryLegend');
+    const ready = await ensureHtml2Canvas();
+    if (!board || !ready) {
+      showToast('No se pudo cargar el generador de imágenes.');
+      return null;
+    }
+
+    const totalSems = getEffectiveTotalSemesters();
+    const boardNaturalW = totalSems * 150 + 16;
+    const exportWidth = Math.max(960, boardNaturalW + 48);
+
+    const wrapper = document.createElement('div');
+    wrapper.style.position = 'fixed';
+    wrapper.style.left = '-20000px';
+    wrapper.style.top = '0';
+    wrapper.style.width = `${exportWidth}px`;
+    wrapper.style.padding = '24px';
+    wrapper.style.background = '#ffffff';
+    wrapper.style.color = '#1b202b';
+    wrapper.style.fontFamily = "'Inter', -apple-system, BlinkMacSystemFont, sans-serif";
+    wrapper.style.zIndex = '-1';
+    wrapper.style.pointerEvents = 'none';
+
+    const headerDiv = document.createElement('div');
+    headerDiv.style.display = 'flex';
+    headerDiv.style.alignItems = 'baseline';
+    headerDiv.style.justifyContent = 'space-between';
+    headerDiv.style.marginBottom = '14px';
+    headerDiv.style.paddingBottom = '10px';
+    headerDiv.style.borderBottom = '1px solid #dfe3ec';
+
+    const planLabel = customState.currentPlanName || `${data.career} (${data.plan})`;
+    const plannedCount = Object.keys(customState.placements).length;
+    headerDiv.innerHTML = `
+      <div>
+        <div style="font-family:'Plus Jakarta Sans','Inter',sans-serif;font-size:20px;font-weight:800;color:#1b202b;">Malla personalizada — ${escapeHtml(planLabel)}</div>
+        <div style="font-size:12.5px;color:#5a6375;margin-top:2px;">${escapeHtml(data.career)} · ${escapeHtml(data.plan)} · Tope ${customState.maxSct} SCT · ${totalSems} semestres</div>
+      </div>
+      <div style="font-size:12px;font-weight:700;color:#4338ca;background:#eef2ff;padding:5px 11px;border-radius:999px;">
+        ${customState.approved.length} aprobados · ${plannedCount} planificados
+      </div>
+    `;
+    wrapper.appendChild(headerDiv);
+
+    const boardClone = board.cloneNode(true);
+    boardClone.removeAttribute('id');
+    boardClone.style.margin = '0 auto';
+    boardClone.querySelectorAll('.is-active-column').forEach(el => el.classList.remove('is-active-column'));
+    boardClone.querySelectorAll('.card-fly-in').forEach(el => {
+      el.classList.remove('card-fly-in');
+      el.style.animation = 'none';
+    });
+    boardClone.querySelectorAll('.custom-col-empty').forEach(el => el.remove());
+    wrapper.appendChild(boardClone);
+
+    if (legend) {
+      const legendClone = legend.cloneNode(true);
+      legendClone.removeAttribute('id');
+      legendClone.style.marginTop = '16px';
+      legendClone.style.paddingTop = '12px';
+      legendClone.style.borderTop = '1px solid #dfe3ec';
+      wrapper.appendChild(legendClone);
+    }
+
+    document.body.appendChild(wrapper);
+
+    try {
+      // Limitar escala para que el canvas no exceda el límite de memoria en móviles con 14+ columnas
+      const scale = exportWidth > 2200 ? 1.5 : 2;
+      const canvas = await window.html2canvas(wrapper, {
+        scale,
+        width: exportWidth,
+        windowWidth: exportWidth + 40,
+        scrollX: 0,
+        scrollY: 0,
+        backgroundColor: '#ffffff',
+        useCORS: true,
+        logging: false,
+      });
+
+      const safeName = (customState.currentPlanName || 'malla-personalizada')
+        .toLowerCase()
+        .replace(/[^a-z0-9áéíóúñ_-]+/gi, '-')
+        .replace(/^-|-$/g, '');
+      const filename = `${safeName || 'malla-personalizada'}.png`;
+
+      let blob = await new Promise(resolve => {
+        if (canvas.toBlob) canvas.toBlob(resolve, 'image/png');
+        else resolve(null);
+      });
+      if (!blob) blob = dataUrlToBlob(canvas.toDataURL('image/png'));
+      return { blob, filename };
+    } finally {
+      wrapper.remove();
+    }
+  }
+
+  function triggerBlobDownload(blob, filename) {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.download = filename;
+    link.href = url;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  async function tryNativeShareFile(file) {
+    if (!navigator.share) return { ok: false, aborted: false };
+    try {
+      await navigator.share({
+        files: [file],
+        title: customState.currentPlanName || 'Malla personalizada',
+      });
+      return { ok: true, aborted: false };
+    } catch (err) {
+      if (err && err.name === 'AbortError') return { ok: false, aborted: true };
+      try {
+        await navigator.share({ files: [file] });
+        return { ok: true, aborted: false };
+      } catch (err2) {
+        if (err2 && err2.name === 'AbortError') return { ok: false, aborted: true };
+        return { ok: false, aborted: false, error: err2 };
+      }
+    }
+  }
+
+  function openExportReadyModal(file, blob, filename) {
+    closeExportReadyModal();
+    const blobUrl = URL.createObjectURL(blob);
+    pendingShare = { file, blob, blobUrl, filename };
+
+    const img = document.getElementById('exportPreviewImg');
+    if (img) img.src = blobUrl;
+
+    const dlLink = document.getElementById('downloadNowLink');
+    if (dlLink) {
+      dlLink.href = blobUrl;
+      dlLink.download = filename;
+    }
+
+    const sendBtn = document.getElementById('sendNowBtn');
+    if (sendBtn) {
+      const canShare = Boolean(navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] })));
+      sendBtn.hidden = !canShare;
+    }
+
+    document.getElementById('exportReadyModal').hidden = false;
+    syncScrollLock();
+  }
+
+  function closeExportReadyModal() {
+    const modal = document.getElementById('exportReadyModal');
+    if (modal) modal.hidden = true;
+    if (pendingShare && pendingShare.blobUrl) {
+      const oldUrl = pendingShare.blobUrl;
+      setTimeout(() => URL.revokeObjectURL(oldUrl), 30000);
+    }
+    pendingShare = null;
+    syncScrollLock();
+  }
+
+  async function handleExportMalla(shouldShare) {
+    setExportPopoverOpen(false);
+    showToast('Generando imagen completa de la malla...');
+    try {
+      const result = await generateMallaPngBlob();
+      if (!result || !result.blob) {
+        showToast('No se pudo generar la imagen.');
+        return;
+      }
+
+      if (!shouldShare) {
+        triggerBlobDownload(result.blob, result.filename);
+        showToast('Malla descargada como imagen');
+        return;
+      }
+
+      const file = new File([result.blob], result.filename, { type: 'image/png' });
+      const canShareFiles = Boolean(navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] })));
+
+      if (canShareFiles) {
+        const res = await tryNativeShareFile(file);
+        if (res.ok || res.aborted) return;
+        openExportReadyModal(file, result.blob, result.filename);
+        return;
+      }
+
+      triggerBlobDownload(result.blob, result.filename);
+      showToast('Imagen descargada (compartir archivos no disponible en este navegador)');
+    } catch {
+      showToast('Error al generar la imagen de la malla');
+    }
+  }
+
+  /* ===========================
+     Eventos e inicialización
+     =========================== */
   function bindEvents() {
+    const on = (id, ev, fn) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener(ev, fn);
+    };
+
     // Menú desplegable lateral
-    const navToggleBtn = document.getElementById('navToggleBtn');
     const navDrawer = document.getElementById('navDrawer');
     const navBackdrop = document.getElementById('navBackdrop');
+    const navToggleBtn = document.getElementById('navToggleBtn');
 
     const setNavOpen = open => {
       if (!navDrawer || !navBackdrop || !navToggleBtn) return;
+      if (open) setExportPopoverOpen(false);
       navDrawer.classList.toggle('open', open);
       navDrawer.setAttribute('aria-hidden', String(!open));
       navToggleBtn.setAttribute('aria-expanded', String(open));
@@ -499,40 +1838,159 @@
       syncScrollLock();
     };
 
-    if (navToggleBtn) {
-      navToggleBtn.addEventListener('click', () => {
-        setNavOpen(!navDrawer.classList.contains('open'));
-      });
-    }
-    if (navBackdrop) {
-      navBackdrop.addEventListener('click', () => setNavOpen(false));
-    }
-    const navCloseBtn = document.getElementById('navCloseBtn');
-    if (navCloseBtn) {
-      navCloseBtn.addEventListener('click', () => setNavOpen(false));
-    }
+    on('navToggleBtn', 'click', () => setNavOpen(!navDrawer.classList.contains('open')));
+    on('navBackdrop', 'click', () => setNavOpen(false));
+    on('navCloseBtn', 'click', () => setNavOpen(false));
 
-    document.getElementById('clearApprovedBtn').addEventListener('click', () => {
+    // Controles modo normal
+    on('clearApprovedBtn', 'click', () => {
       state.approved = [];
       saveState();
       render(false);
     });
-
-    document.getElementById('toggleCreditsBtn').addEventListener('click', () => {
+    on('toggleCreditsBtn', 'click', () => {
       state.creditSystem = state.creditSystem === 'sct' ? 'usm' : 'sct';
       saveState();
       render(false);
     });
 
-    document.getElementById('closeDetailBtn').addEventListener('click', closeDetailModal);
-    document.getElementById('detailModal').addEventListener('click', e => {
+    // Botones modo Malla personalizada en topbar
+    on('enterCustomModeBtn', 'click', () => enterCustomMode(null));
+    on('normalSavedPlansBtn', 'click', openSavedPlansModal);
+    on('openSavedPlansBtn', 'click', openSavedPlansModal);
+    on('exitCustomModeBtn', 'click', exitCustomMode);
+
+    // Popover de exportar / compartir
+    on('exportToggleBtn', 'click', e => {
+      e.stopPropagation();
+      const pop = document.getElementById('exportPopover');
+      setExportPopoverOpen(pop ? pop.hidden : false);
+    });
+    on('downloadMallaPngOption', 'click', () => handleExportMalla(false));
+    on('sendMallaPngOption', 'click', () => handleExportMalla(true));
+    document.addEventListener('click', e => {
+      const pop = document.getElementById('exportPopover');
+      const btn = document.getElementById('exportToggleBtn');
+      if (pop && !pop.hidden && !pop.contains(e.target) && (!btn || !btn.contains(e.target))) {
+        setExportPopoverOpen(false);
+      }
+    });
+
+    // Barra de controles personalizados
+    on('activeSemSlider', 'input', e => setActiveSem(e.target.value, true));
+    on('prevSemBtn', 'click', () => setActiveSem(customState.activeSem - 1, true));
+    on('nextSemBtn', 'click', () => setActiveSem(customState.activeSem + 1, true));
+    on('addSemColBtn', 'click', addExtraSemesterColumn);
+
+    on('maxSctInput', 'input', e => {
+      const raw = parseInt(e.target.value, 10);
+      if (!Number.isFinite(raw)) return;
+      customState.maxSct = Math.max(10, Math.min(80, raw));
+      persistActiveDraft();
+      renderCustomMode();
+    });
+    on('maxSctInput', 'blur', e => {
+      const raw = parseInt(e.target.value, 10);
+      customState.maxSct = Number.isFinite(raw) ? Math.max(10, Math.min(80, raw)) : 35;
+      e.target.value = String(customState.maxSct);
+      persistActiveDraft();
+      renderCustomMode();
+    });
+
+    on('generatePlanBtn', 'click', runAutoGenerate);
+    on('savePlanQuickBtn', 'click', openSavedPlansModal);
+    on('resetCustomPlanBtn', 'click', resetCustomPlan);
+
+    // Cajón inferior colapsable
+    on('trayHeader', 'click', () => {
+      customState.trayCollapsed = !customState.trayCollapsed;
+      renderPendingTray();
+    });
+    on('toggleTrayBtn', 'click', e => {
+      e.stopPropagation();
+      customState.trayCollapsed = !customState.trayCollapsed;
+      renderPendingTray();
+    });
+
+    // Modal detalle
+    on('closeDetailBtn', 'click', closeDetailModal);
+    on('detailModal', 'click', e => {
       if (e.target.id === 'detailModal') closeDetailModal();
     });
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') {
-        if (navDrawer && navDrawer.classList.contains('open')) setNavOpen(false);
-        else if (!document.getElementById('detailModal').hidden) closeDetailModal();
+
+    // Modal mover / ajustar ramo
+    on('closeMoveCourseBtn', 'click', closeMoveCourseModal);
+    on('moveCourseModal', 'click', e => {
+      if (e.target.id === 'moveCourseModal') closeMoveCourseModal();
+    });
+    on('togglePinCourseBtn', 'click', () => {
+      if (!moveTargetSigla) return;
+      if (customState.pinned.includes(moveTargetSigla)) {
+        customState.pinned = customState.pinned.filter(s => s !== moveTargetSigla);
+        showToast(`${moveTargetSigla} liberado para optimización`);
+      } else {
+        customState.pinned.push(moveTargetSigla);
+        showToast(`${moveTargetSigla} fijado en Semestre ${opt.toRoman(customState.placements[moveTargetSigla])}`);
       }
+      persistActiveDraft();
+      closeMoveCourseModal();
+      renderCustomMode();
+    });
+    on('openCourseDetailFromMoveBtn', 'click', () => {
+      const course = moveTargetSigla ? bySigla.get(moveTargetSigla) : null;
+      closeMoveCourseModal();
+      if (course) openDetailModal(course);
+    });
+    on('returnToTrayBtn', 'click', () => {
+      const target = moveTargetSigla;
+      closeMoveCourseModal();
+      if (target) {
+        removeCourseToTray(target);
+        showToast(`${target} devuelto al cajón`);
+      }
+    });
+
+    // Modal versiones guardadas
+    on('closeSavedPlansBtn', 'click', closeSavedPlansModal);
+    on('savedPlansModal', 'click', e => {
+      if (e.target.id === 'savedPlansModal') closeSavedPlansModal();
+    });
+    on('savePlanForm', 'submit', handleSaveNewPlan);
+    on('overwritePlanBtn', 'click', handleOverwriteCurrentPlan);
+
+    // Modal respaldo compartir
+    on('closeExportReadyBtn', 'click', closeExportReadyModal);
+    on('exportReadyModal', 'click', e => {
+      if (e.target.id === 'exportReadyModal') closeExportReadyModal();
+    });
+    on('sendNowBtn', 'click', async () => {
+      if (!pendingShare) return;
+      const { file, blob, filename } = pendingShare;
+      const res = await tryNativeShareFile(file);
+      if (res.ok || res.aborted) {
+        closeExportReadyModal();
+      } else {
+        triggerBlobDownload(blob, filename);
+        showToast('Imagen descargada');
+        closeExportReadyModal();
+      }
+    });
+
+    // Escape cierra lo que esté abierto
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      const exportPop = document.getElementById('exportPopover');
+      const exportReady = document.getElementById('exportReadyModal');
+      const savedModal = document.getElementById('savedPlansModal');
+      const moveModal = document.getElementById('moveCourseModal');
+      const detailModal = document.getElementById('detailModal');
+
+      if (exportPop && !exportPop.hidden) setExportPopoverOpen(false);
+      else if (exportReady && !exportReady.hidden) closeExportReadyModal();
+      else if (savedModal && !savedModal.hidden) closeSavedPlansModal();
+      else if (moveModal && !moveModal.hidden) closeMoveCourseModal();
+      else if (detailModal && !detailModal.hidden) closeDetailModal();
+      else if (navDrawer && navDrawer.classList.contains('open')) setNavOpen(false);
     });
   }
 

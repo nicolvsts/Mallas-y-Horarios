@@ -7,9 +7,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="malla.css?v=10" />
+  <link rel="stylesheet" href="malla.css?v=11" />
 </head>
 <body>
+  <!-- Efecto ambiental (Breathing Aura / Ambient Thinking Glow) en modo Malla personalizada -->
+  <div class="ambient-aura" id="ambientAura" aria-hidden="true">
+    <span class="aura-blob aura-1"></span>
+    <span class="aura-blob aura-2"></span>
+    <span class="aura-blob aura-3"></span>
+  </div>
+
   <!-- Menú desplegable lateral (parcial) -->
   <div class="nav-backdrop" id="navBackdrop" hidden></div>
   <nav class="nav-drawer" id="navDrawer" aria-label="Navegación principal" aria-hidden="true">
@@ -48,25 +55,103 @@
         <h1 id="careerTitle">Malla Interactiva</h1>
       </div>
     </div>
+
+    <div class="topbar-right">
+      <!-- Acciones en modo normal -->
+      <div class="topbar-actions" id="normalTopbarActions">
+        <button type="button" class="topbar-btn topbar-btn-ghost" id="normalSavedPlansBtn" hidden title="Abrir mis mallas guardadas">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span class="topbar-btn-label">Guardadas</span>
+          <span class="count-pill" id="normalSavedCount">0</span>
+        </button>
+        <button type="button" class="custom-mode-btn" id="enterCustomModeBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M5 18.5l.8 1.7L7.5 21l-1.7.8L5 23.5l-.8-1.7L2.5 21l1.7-.8L5 18.5z"/><path d="M19 2.5l.6 1.4L21 4.5l-1.4.6L19 6.5l-.6-1.4L17 4.5l1.4-.6L19 2.5z"/></svg>
+          <span>Malla personalizada</span>
+        </button>
+      </div>
+
+      <!-- Acciones en modo Malla personalizada -->
+      <div class="topbar-actions" id="customTopbarActions" hidden>
+        <button type="button" class="topbar-btn topbar-btn-ghost" id="openSavedPlansBtn" title="Ver o guardar versiones">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span class="topbar-btn-label">Mis mallas</span>
+          <span class="count-pill" id="savedPlansCount">0</span>
+        </button>
+
+        <div class="export-popover-wrap">
+          <button type="button" class="topbar-icon-btn" id="exportToggleBtn" title="Descargar o compartir malla" aria-label="Descargar o compartir malla" aria-expanded="false" aria-controls="exportPopover">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+          </button>
+
+          <div class="export-popover" id="exportPopover" hidden role="menu">
+            <button type="button" class="export-option" id="downloadMallaPngOption" role="menuitem">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Descargar como imagen</span>
+            </button>
+            <button type="button" class="export-option" id="sendMallaPngOption" role="menuitem">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+              <span>Compartir</span>
+            </button>
+          </div>
+        </div>
+
+        <button type="button" class="topbar-btn topbar-btn-exit" id="exitCustomModeBtn">Salir</button>
+      </div>
+    </div>
   </header>
 
   <main class="malla-main">
+    <!-- Barra de controles del modo Malla personalizada -->
+    <section class="custom-toolbar" id="customToolbar" hidden aria-label="Controles de malla personalizada">
+      <div class="toolbar-group toolbar-slider-group">
+        <div class="toolbar-slider-top">
+          <label for="activeSemSlider" class="toolbar-label">Próximo semestre</label>
+          <span class="active-sem-pill" id="activeSemLabel">Semestre I · Impar</span>
+        </div>
+        <div class="slider-control-row">
+          <button type="button" class="step-btn" id="prevSemBtn" title="Semestre anterior" aria-label="Semestre anterior">‹</button>
+          <input type="range" id="activeSemSlider" class="sem-slider" min="1" max="12" step="1" value="1" />
+          <button type="button" class="step-btn" id="nextSemBtn" title="Semestre siguiente" aria-label="Semestre siguiente">›</button>
+          <button type="button" class="step-btn step-btn-add" id="addSemColBtn" title="Agregar un semestre adicional al final">+ Sem</button>
+        </div>
+      </div>
 
-    <div class="malla-scroll-container">
+      <div class="toolbar-group toolbar-sct-group">
+        <label for="maxSctInput" class="toolbar-label">Tope SCT</label>
+        <div class="sct-input-wrap">
+          <input type="number" id="maxSctInput" class="sct-input" min="10" max="80" step="1" value="35" />
+          <span class="sct-unit">SCT</span>
+        </div>
+      </div>
+
+      <div class="toolbar-actions">
+        <button type="button" class="custom-generate-btn" id="generatePlanBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+          <span>Generar malla ideal</span>
+        </button>
+        <button type="button" class="toolbar-sec-btn" id="savePlanQuickBtn">Guardar</button>
+        <button type="button" class="toolbar-sec-btn toolbar-sec-danger" id="resetCustomPlanBtn" title="Devolver todos los ramos planificados al cajón">Reiniciar</button>
+      </div>
+    </section>
+
+    <!-- Avisos suaves y resumen de optimización -->
+    <section class="custom-notices" id="customNotices" hidden aria-live="polite"></section>
+
+    <div class="malla-scroll-container" id="mallaScrollContainer">
       <div class="malla-board" id="mallaBoard"></div>
     </div>
 
     <!-- Leyenda de departamentos y estados -->
-    <section class="malla-footer">
+    <section class="malla-footer" id="mallaFooter">
       <div class="legend-row" id="categoryLegend"></div>
 
-      <div class="state-legend">
+      <div class="state-legend" id="normalStateLegend">
         <span class="state-pill"><span class="state-swatch swatch-locked"></span>Opaco: bloqueado</span>
         <span class="state-pill"><span class="state-swatch swatch-unlocked"></span>Iluminado: disponible</span>
         <span class="state-pill"><span class="state-swatch swatch-approved"></span>Aprobado</span>
       </div>
 
-      <div class="stats-panel">
+      <div class="stats-panel" id="normalStatsPanel">
         <div class="credit-system-label" id="creditSystemLabel">Mostrando créditos SCT</div>
         <div class="progress-text" id="progressText">Créditos aprobados: 0 / 340 (0%) · Ramos: 0 / 58 (0%)</div>
         <div class="progress-bar-track" aria-hidden="true">
@@ -75,12 +160,33 @@
         <div class="unlocked-summary" id="unlockedSummary"></div>
       </div>
 
-      <div class="footer-actions">
+      <div class="footer-actions" id="normalFooterActions">
         <button type="button" class="action-btn action-btn-secondary" id="clearApprovedBtn">Limpiar ramos aprobados</button>
         <button type="button" class="action-btn action-btn-primary" id="toggleCreditsBtn">Cambiar sistema de créditos</button>
       </div>
     </section>
   </main>
+
+  <!-- Cajón inferior de ramos pendientes (modo Malla personalizada) -->
+  <section class="pending-tray" id="pendingTray" hidden aria-label="Cajón de ramos pendientes">
+    <div class="tray-header" id="trayHeader">
+      <div class="tray-header-left">
+        <span class="tray-title">Cajón de ramos pendientes</span>
+        <span class="tray-count-badge" id="pendingTrayCount">0</span>
+        <span class="tray-target-pill" id="trayTargetPill">Insertando en Semestre I · Impar</span>
+      </div>
+      <button type="button" class="tray-toggle-btn" id="toggleTrayBtn" aria-expanded="true" aria-label="Minimizar o expandir cajón">
+        <span id="toggleTrayLabel">Ocultar</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+    </div>
+    <div class="tray-body" id="pendingTrayBody">
+      <div class="tray-grid" id="pendingTrayList"></div>
+      <div class="tray-empty" id="pendingTrayEmpty" hidden>
+        Todos los ramos pendientes ya están ubicados en tu malla personalizada.
+      </div>
+    </div>
+  </section>
 
   <!-- Modal de detalle de asignatura -->
   <div class="modal-overlay" id="detailModal" hidden aria-modal="true" role="dialog" aria-labelledby="detailTitle">
@@ -96,7 +202,90 @@
     </div>
   </div>
 
-  <script src="malla-data.js?v=9" defer></script>
-  <script src="malla.js?v=10" defer></script>
+  <!-- Modal de mover / ajustar un ramo planificado -->
+  <div class="modal-overlay" id="moveCourseModal" hidden aria-modal="true" role="dialog" aria-labelledby="moveCourseTitle">
+    <div class="modal modal-compact">
+      <div class="modal-header" id="moveCourseHeader">
+        <div>
+          <span class="detail-sigla" id="moveCourseSigla"></span>
+          <h2 id="moveCourseTitle"></h2>
+        </div>
+        <button type="button" class="close-btn" id="closeMoveCourseBtn" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="move-warnings" id="moveCourseWarnings" hidden></div>
+
+        <div class="move-section">
+          <div class="move-section-label">Mover a semestre</div>
+          <div class="move-sem-grid" id="moveCourseSemGrid"></div>
+        </div>
+
+        <div class="move-actions-row">
+          <button type="button" class="modal-btn modal-btn-secondary" id="togglePinCourseBtn">Fijar en este semestre</button>
+          <button type="button" class="modal-btn modal-btn-secondary" id="openCourseDetailFromMoveBtn">Ver programa</button>
+          <button type="button" class="modal-btn modal-btn-danger" id="returnToTrayBtn">Devolver al cajón</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de versiones guardadas -->
+  <div class="modal-overlay" id="savedPlansModal" hidden aria-modal="true" role="dialog" aria-labelledby="savedPlansTitle">
+    <div class="modal modal-compact">
+      <div class="modal-header modal-header-light">
+        <div>
+          <span class="detail-sigla detail-sigla-dark">GUARDADO LOCAL</span>
+          <h2 id="savedPlansTitle">Mis mallas personalizadas</h2>
+        </div>
+        <button type="button" class="close-btn close-btn-dark" id="closeSavedPlansBtn" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="savePlanForm" class="save-plan-form">
+          <label for="savePlanNameInput" class="move-section-label">Guardar versión actual</label>
+          <div class="save-plan-row">
+            <input type="text" id="savePlanNameInput" class="text-input" placeholder="Ej: Plan rápido 35 SCT" maxlength="55" />
+            <button type="submit" class="modal-btn modal-btn-primary" id="saveNewPlanBtn">Guardar nueva</button>
+          </div>
+          <button type="button" class="modal-btn modal-btn-secondary modal-btn-block" id="overwritePlanBtn" hidden>Actualizar versión actual</button>
+        </form>
+
+        <div class="saved-divider"></div>
+
+        <div class="move-section-label">Versiones guardadas</div>
+        <div class="saved-plans-list" id="savedPlansList"></div>
+        <div class="saved-plans-empty" id="savedPlansEmpty">
+          Aún no has guardado ninguna malla personalizada.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de respaldo para compartir (0ms en navegadores estrictos) -->
+  <div class="modal-overlay" id="exportReadyModal" hidden aria-modal="true" role="dialog" aria-labelledby="exportReadyTitle">
+    <div class="modal modal-compact">
+      <div class="modal-header modal-header-light">
+        <div>
+          <span class="detail-sigla detail-sigla-dark">IMAGEN GENERADA</span>
+          <h2 id="exportReadyTitle">Malla lista para compartir</h2>
+        </div>
+        <button type="button" class="close-btn close-btn-dark" id="closeExportReadyBtn" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-body export-ready-body">
+        <img id="exportPreviewImg" class="export-preview-img" alt="Vista previa de malla personalizada" />
+        <div class="export-ready-actions">
+          <button type="button" class="modal-btn modal-btn-primary modal-btn-block" id="sendNowBtn">Compartir ahora</button>
+          <a id="downloadNowLink" class="modal-btn modal-btn-secondary modal-btn-block" style="text-decoration:none;text-align:center;" download="malla-personalizada.png">Descargar imagen</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
+  <script src="malla-data.js?v=10" defer></script>
+  <script src="malla-optimizer.js?v=1" defer></script>
+  <script src="malla.js?v=11" defer></script>
 </body>
 </html>
