@@ -1273,8 +1273,8 @@ body.custom-thinking .aura-3 {
 }
 
 .toolbar-slider-group {
-  flex: 1 1 270px;
-  min-width: 220px;
+  flex: 1 1 340px;
+  min-width: 260px;
 }
 
 .toolbar-label {
@@ -1287,21 +1287,174 @@ body.custom-thinking .aura-3 {
 
 .slider-control-row {
   display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.sem-slider-box {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sem-slider-track-area {
+  position: relative;
+  height: 28px;
+  display: flex;
   align-items: center;
-  gap: 6px;
+}
+
+/* Riel uniforme sin barra de progreso coloreada hacia atrás */
+.sem-slider-rail {
+  position: absolute;
+  left: 9px;
+  right: 9px;
+  top: 50%;
+  height: 4px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: #d5dce8;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Marcas discretas en cada posición del slider */
+.sem-slider-dots {
+  position: absolute;
+  left: 9px;
+  right: 9px;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.sem-tick-dot {
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1.8px solid #9aa5ba;
+  transform: translate(-50%, -50%);
+  transition: border-color 0.14s, background-color 0.14s;
+}
+
+.sem-tick-dot.is-active {
+  border-color: #4f46e5;
+  background: #4f46e5;
 }
 
 .sem-slider {
-  flex: 1;
-  accent-color: #4f46e5;
-  height: 6px;
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
   cursor: pointer;
 }
 
+.sem-slider:focus {
+  outline: none;
+}
+
+.sem-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  background: transparent;
+  border: none;
+}
+
+.sem-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -7px;
+  border-radius: 50%;
+  background: #4f46e5;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 7px rgba(79, 70, 229, 0.45), 0 0 0 1px rgba(79, 70, 229, 0.25);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.sem-slider:hover::-webkit-slider-thumb,
+.sem-slider:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.12);
+  box-shadow: 0 3px 10px rgba(79, 70, 229, 0.52), 0 0 0 3px rgba(99, 102, 241, 0.22);
+}
+
+.sem-slider::-moz-range-track {
+  height: 4px;
+  background: transparent;
+  border: none;
+}
+
+.sem-slider::-moz-range-progress {
+  background: transparent;
+  border: none;
+}
+
+.sem-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #4f46e5;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 7px rgba(79, 70, 229, 0.45), 0 0 0 1px rgba(79, 70, 229, 0.25);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.sem-slider:hover::-moz-range-thumb,
+.sem-slider:focus-visible::-moz-range-thumb {
+  transform: scale(1.12);
+}
+
+/* Números romanos debajo de cada posición */
+.sem-slider-labels {
+  position: relative;
+  height: 18px;
+  margin: 0 9px;
+}
+
+.sem-tick-label {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  border: none;
+  background: transparent;
+  padding: 1px 2px;
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-muted);
+  cursor: pointer;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: color 0.14s, transform 0.14s;
+}
+
+.sem-tick-label:hover {
+  color: var(--text);
+}
+
+.sem-tick-label.is-active {
+  color: #4f46e5;
+  font-weight: 800;
+  transform: translateX(-50%) scale(1.12);
+}
+
 .step-btn {
-  height: 30px;
-  min-width: 30px;
-  padding: 0 7px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 6px;
   border-radius: 8px;
   border: 1px solid var(--border);
   background: #ffffff;
@@ -2175,5 +2328,9 @@ body.custom-mode.tray-collapsed .toast {
   .tray-card {
     width: calc(50% - 4px);
     min-width: 136px;
+  }
+
+  .sem-tick-label {
+    font-size: 9px;
   }
 }

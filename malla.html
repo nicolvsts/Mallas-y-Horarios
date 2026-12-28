@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="malla.css?v=14" />
+  <link rel="stylesheet" href="malla.css?v=15" />
 </head>
 <body>
   <!-- Efecto ambiental (Breathing Aura / Ambient Thinking Glow) en modo Malla personalizada -->
@@ -107,7 +107,14 @@
         <label for="activeSemSlider" class="toolbar-label">Próximo semestre</label>
         <div class="slider-control-row">
           <button type="button" class="step-btn" id="prevSemBtn" title="Semestre anterior" aria-label="Semestre anterior">‹</button>
-          <input type="range" id="activeSemSlider" class="sem-slider" min="1" max="12" step="1" value="1" />
+          <div class="sem-slider-box">
+            <div class="sem-slider-track-area">
+              <div class="sem-slider-rail" aria-hidden="true"></div>
+              <div class="sem-slider-dots" id="semSliderDots" aria-hidden="true"></div>
+              <input type="range" id="activeSemSlider" class="sem-slider" min="1" max="12" step="1" value="1" />
+            </div>
+            <div class="sem-slider-labels" id="semSliderLabels"></div>
+          </div>
           <button type="button" class="step-btn" id="nextSemBtn" title="Semestre siguiente" aria-label="Semestre siguiente">›</button>
         </div>
       </div>
@@ -281,6 +288,6 @@
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
   <script src="malla-data.js?v=10" defer></script>
   <script src="malla-optimizer.js?v=3" defer></script>
-  <script src="malla.js?v=13" defer></script>
+  <script src="malla.js?v=14" defer></script>
 </body>
 </html>

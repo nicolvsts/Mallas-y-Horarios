@@ -994,6 +994,46 @@
     }, 520);
   }
 
+  function syncSemesterSliderScale(startSem) {
+    const dotsEl = document.getElementById('semSliderDots');
+    const labelsEl = document.getElementById('semSliderLabels');
+    const total = data.totalSemesters;
+    if (!dotsEl || !labelsEl || total < 1) return;
+
+    if (dotsEl.childElementCount !== total || labelsEl.childElementCount !== total) {
+      dotsEl.innerHTML = '';
+      labelsEl.innerHTML = '';
+      const denom = Math.max(1, total - 1);
+
+      for (let s = 1; s <= total; s++) {
+        const pct = total === 1 ? 50 : ((s - 1) / denom) * 100;
+
+        const dot = document.createElement('span');
+        dot.className = 'sem-tick-dot';
+        dot.dataset.sem = String(s);
+        dot.style.left = `${pct}%`;
+        dotsEl.appendChild(dot);
+
+        const lbl = document.createElement('button');
+        lbl.type = 'button';
+        lbl.className = 'sem-tick-label';
+        lbl.dataset.sem = String(s);
+        lbl.style.left = `${pct}%`;
+        lbl.textContent = opt.toRoman(s);
+        lbl.title = `Semestre ${opt.toRoman(s)} (${opt.getSemesterParity(s)})`;
+        lbl.addEventListener('click', () => setStartSemester(s, true));
+        labelsEl.appendChild(lbl);
+      }
+    }
+
+    dotsEl.querySelectorAll('.sem-tick-dot').forEach(el => {
+      el.classList.toggle('is-active', Number(el.dataset.sem) === startSem);
+    });
+    labelsEl.querySelectorAll('.sem-tick-label').forEach(el => {
+      el.classList.toggle('is-active', Number(el.dataset.sem) === startSem);
+    });
+  }
+
   /* ===========================
      Renderizado del modo Malla personalizada
      =========================== */
@@ -1007,7 +1047,7 @@
     if (customState.activeSem < startSem) customState.activeSem = startSem;
     if (customState.activeSem > endSem) customState.activeSem = endSem;
 
-    // Sincronizar slider de "Próximo semestre" (1..12)
+    // Sincronizar slider discreto de "Próximo semestre" (I..XII)
     const slider = document.getElementById('activeSemSlider');
     if (slider) {
       slider.min = '1';
@@ -1015,6 +1055,7 @@
       slider.value = String(startSem);
       slider.title = `Próximo semestre: ${opt.toRoman(startSem)} (${opt.getSemesterParity(startSem)})`;
     }
+    syncSemesterSliderScale(startSem);
     const prevBtn = document.getElementById('prevSemBtn');
     const nextBtn = document.getElementById('nextSemBtn');
     if (prevBtn) prevBtn.disabled = startSem <= 1;
