@@ -1089,8 +1089,8 @@
     const trayCount = getTrayCourses().length;
     const htmlParts = [];
 
-    // Resumen compacto una vez hay ramos planificados
-    if (hasPlaced) {
+    // Resumen compacto solo si existen alertas
+    if (hasPlaced && evaluation.totalWarnings > 0) {
       const sems = placedEntries.map(([, s]) => s);
       const minSem = Math.min(...sems);
       const maxSem = Math.max(...sems);
@@ -1098,9 +1098,7 @@
       const statusText = trayCount === 0
         ? `Plan completo: ${span} ${span === 1 ? 'semestre' : 'semestres'} restantes (Sem. ${opt.toRoman(minSem)} a ${opt.toRoman(maxSem)})`
         : `${placedEntries.length} ${placedEntries.length === 1 ? 'ramo ubicado' : 'ramos ubicados'} · ${trayCount} en el cajón`;
-      const warnTag = evaluation.totalWarnings > 0
-        ? `<span>⚠ ${evaluation.totalWarnings} ${evaluation.totalWarnings === 1 ? 'alerta suave' : 'alertas suaves'}</span>`
-        : '<span>Sin alertas</span>';
+      const warnTag = `<span>⚠ ${evaluation.totalWarnings} ${evaluation.totalWarnings === 1 ? 'alerta suave' : 'alertas suaves'}</span>`;
       htmlParts.push(`
         <div class="notice-card notice-summary">
           <span>${escapeHtml(statusText)}</span>
