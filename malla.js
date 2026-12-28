@@ -47,6 +47,7 @@
   let pendingShare = null;
   let toastTimer = null;
   let isGenerating = false;
+  let cachedUniformCardHeight = 148;
 
   /* ===========================
      Persistencia
@@ -471,11 +472,21 @@
     board.innerHTML = '';
 
     const totalSemesters = data.totalSemesters;
-    const totalRows = data.totalRows || 6;
     const totalYears = Math.ceil(totalSemesters / 2);
 
+    // Agrupar y apilar todos los ramos hacia arriba por semestre sin espacios vacíos
+    const coursesBySem = new Map();
+    let maxRows = 1;
+    for (let semNum = 1; semNum <= totalSemesters; semNum++) {
+      const semList = data.courses
+        .filter(c => c.semester === semNum)
+        .sort((a, b) => (a.row || 99) - (b.row || 99) || a.num - b.num);
+      coursesBySem.set(semNum, semList);
+      if (semList.length > maxRows) maxRows = semList.length;
+    }
+
     board.style.gridTemplateColumns = `repeat(${totalSemesters}, var(--card-width))`;
-    board.style.gridTemplateRows = `auto auto repeat(${totalRows}, minmax(120px, 1fr))`;
+    board.style.gridTemplateRows = `auto auto repeat(${maxRows}, minmax(120px, 1fr))`;
 
     // Fila 1: encabezados de años
     for (let y = 1; y <= totalYears; y++) {
@@ -491,7 +502,7 @@
 
     // Fila 2: encabezados de semestres
     for (let semNum = 1; semNum <= totalSemesters; semNum++) {
-      const semCourses = data.courses.filter(c => c.semester === semNum);
+      const semCourses = coursesBySem.get(semNum) || [];
       const semSct = semCourses.reduce((acc, c) => acc + c.sct, 0);
       const semBtn = document.createElement('button');
       semBtn.type = 'button';
@@ -510,71 +521,83 @@
       board.appendChild(semBtn);
     }
 
-    // Filas 3..N: asignaturas alineadas por fila
-    for (const course of data.courses) {
-      const cat = data.categories[course.category];
-      const approved = approvedSet.has(course.sigla);
-      const unlocked = !approved && currentUnlocked.has(course.sigla);
-      const stateClass = approved
-        ? 'state-approved'
-        : unlocked
-          ? 'state-unlocked'
-          : 'state-locked';
+    // Filas 3..N: asignaturas apiladas hacia arriba sin espacios vacíos
+    for (let semNum = 1; semNum <= totalSemesters; semNum++) {
+      const semCourses = coursesBySem.get(semNum) || [];
+      semCourses.forEach((course, rowIdx) => {
+        const cat = data.categories[course.category];
+        const approved = approvedSet.has(course.sigla);
+        const unlocked = !approved && currentUnlocked.has(course.sigla);
+        const stateClass = approved
+          ? 'state-approved'
+          : unlocked
+            ? 'state-unlocked'
+            : 'state-locked';
 
-      const card = document.createElement('div');
-      card.className = `course-card ${stateClass}${newlyUnlocked.has(course.sigla) ? ' just-unlocked' : ''}`;
-      card.dataset.sigla = course.sigla;
-      card.style.setProperty('--cat-color', cat ? cat.color : '#3584cc');
-      card.style.gridColumn = String(course.semester);
-      card.style.gridRow = String((course.row || 1) + 2);
-      card.setAttribute('role', 'button');
-      card.setAttribute('tabindex', '0');
-      card.setAttribute(
-        'aria-label',
-        `${course.sigla} ${course.name}, ${course.sct} créditos SCT, se dicta en ${course.dictado}, estado: ${approved ? 'aprobado' : unlocked ? 'disponible' : 'bloqueado'}`
-      );
+        const card = document.createElement('div');
+        card.className = `course-card ${stateClass}${newlyUnlocked.has(course.sigla) ? ' just-unlocked' : ''}`;
+        card.dataset.sigla = course.sigla;
+        card.style.setProperty('--cat-color', cat ? cat.color : '#3584cc');
+        card.style.gridColumn = String(semNum);
+        card.style.gridRow = String(rowIdx + 3);
+        card.setAttribute('role', 'button');
+        card.setAttribute('tabindex', '0');
+        card.setAttribute(
+          'aria-label',
+          `${course.sigla} ${course.name}, ${course.sct} créditos SCT, se dicta en ${course.dictado}, estado: ${approved ? 'aprobado' : unlocked ? 'disponible' : 'bloqueado'}`
+        );
 
-      const creditsVal = getCourseCredits(course);
-      const dictadoClass = ['Impar', 'Par', 'Ambos'].includes(course.dictado)
-        ? `dictado-${course.dictado}`
-        : '';
+        const creditsVal = getCourseCredits(course);
+        const dictadoClass = ['Impar', 'Par', 'Ambos'].includes(course.dictado)
+          ? `dictado-${course.dictado}`
+          : '';
 
-      card.innerHTML = `
-        <div class="card-head">
-          <span class="card-sigla">${escapeHtml(course.sigla)}</span>
-          <span class="card-head-right">
-            <span class="card-num">${course.num}</span>
-            <button type="button" class="card-info-btn" title="Ver programa y requisitos" aria-label="Información de ${escapeHtml(course.name)}">i</button>
-          </span>
-        </div>
-        <div class="card-body">
-          <div class="card-name">${escapeHtml(course.name)}</div>
-          <span class="dictado-badge ${dictadoClass}" title="Semestre en que se imparte: ${escapeHtml(course.dictado)}">${escapeHtml(shortDictadoLabel(course.dictado))}</span>
-        </div>
-        <div class="card-foot">
-          <div class="prereq-dots">${buildPrereqDotsHtml(course, approvedSet)}</div>
-          <span class="credit-box" title="${state.creditSystem === 'usm' ? 'Créditos UTFSM' : 'Créditos SCT'}">${creditsVal}</span>
-        </div>
-        ${approved ? '<svg class="approved-slash" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="100" x2="100" y2="0" class="slash-shadow" vector-effect="non-scaling-stroke" /><line x1="0" y1="100" x2="100" y2="0" class="slash-line" vector-effect="non-scaling-stroke" /></svg>' : ''}
-      `;
+        card.innerHTML = `
+          <div class="card-head">
+            <span class="card-sigla">${escapeHtml(course.sigla)}</span>
+            <span class="card-head-right">
+              <span class="card-num">${course.num}</span>
+              <button type="button" class="card-info-btn" title="Ver programa y requisitos" aria-label="Información de ${escapeHtml(course.name)}">i</button>
+            </span>
+          </div>
+          <div class="card-body">
+            <div class="card-name">${escapeHtml(course.name)}</div>
+            <span class="dictado-badge ${dictadoClass}" title="Semestre en que se imparte: ${escapeHtml(course.dictado)}">${escapeHtml(shortDictadoLabel(course.dictado))}</span>
+          </div>
+          <div class="card-foot">
+            <div class="prereq-dots">${buildPrereqDotsHtml(course, approvedSet)}</div>
+            <span class="credit-box" title="${state.creditSystem === 'usm' ? 'Créditos UTFSM' : 'Créditos SCT'}">${creditsVal}</span>
+          </div>
+          ${approved ? '<svg class="approved-slash" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="100" x2="100" y2="0" class="slash-shadow" vector-effect="non-scaling-stroke" /><line x1="0" y1="100" x2="100" y2="0" class="slash-line" vector-effect="non-scaling-stroke" /></svg>' : ''}
+        `;
 
-      card.querySelector('.card-info-btn').addEventListener('click', e => {
-        e.stopPropagation();
-        openDetailModal(course);
+        card.querySelector('.card-info-btn').addEventListener('click', e => {
+          e.stopPropagation();
+          openDetailModal(course);
+        });
+
+        card.addEventListener('click', () => toggleCourse(course.sigla));
+        card.addEventListener('keydown', e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            toggleCourse(course.sigla);
+          }
+        });
+        card.addEventListener('mouseenter', () => highlightRelations(course.sigla));
+        card.addEventListener('mouseleave', clearRelations);
+
+        board.appendChild(card);
       });
-
-      card.addEventListener('click', () => toggleCourse(course.sigla));
-      card.addEventListener('keydown', e => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          toggleCourse(course.sigla);
-        }
-      });
-      card.addEventListener('mouseenter', () => highlightRelations(course.sigla));
-      card.addEventListener('mouseleave', clearRelations);
-
-      board.appendChild(card);
     }
+
+    // Guardar la altura uniforme real de las tarjetas para replicarla exactamente en Malla personalizada
+    requestAnimationFrame(() => {
+      const firstCard = board.querySelector('.course-card');
+      if (firstCard) {
+        const h = Math.ceil(firstCard.getBoundingClientRect().height);
+        if (h >= 110) cachedUniformCardHeight = h;
+      }
+    });
 
     renderStats(approvedSet, currentUnlocked);
   }
@@ -788,7 +811,7 @@
   function scrollToSemesterColumn(semNum) {
     requestAnimationFrame(() => {
       const scroller = document.getElementById('mallaScrollContainer');
-      const col = document.querySelector(`.custom-col-stack[data-sem="${semNum}"]`);
+      const col = document.querySelector(`.custom-col-bg[data-sem="${semNum}"]`);
       if (!scroller || !col) return;
       const targetLeft = col.offsetLeft - scroller.clientWidth / 2 + col.offsetWidth / 2;
       scroller.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
@@ -1069,11 +1092,39 @@
     board.innerHTML = '';
 
     const totalYears = Math.ceil(totalSemesters / 2);
-    board.style.gridTemplateColumns = `repeat(${totalSemesters}, var(--card-width))`;
-    board.style.gridTemplateRows = 'auto auto auto';
-
     const approvedSet = new Set(customState.approved);
     const pinnedSet = new Set(customState.pinned);
+
+    // Agrupar aprobados (en su columna original) y planificados (en su columna asignada)
+    const approvedByCol = new Map();
+    const plannedByCol = new Map();
+    for (let s = 1; s <= totalSemesters; s++) {
+      approvedByCol.set(s, []);
+      plannedByCol.set(s, []);
+    }
+
+    for (const c of data.courses) {
+      if (approvedSet.has(c.sigla)) {
+        const colList = approvedByCol.get(c.semester);
+        if (colList) colList.push(c);
+      } else if (Object.prototype.hasOwnProperty.call(customState.placements, c.sigla)) {
+        const targetCol = customState.placements[c.sigla];
+        if (!plannedByCol.has(targetCol)) plannedByCol.set(targetCol, []);
+        plannedByCol.get(targetCol).push(c);
+      }
+    }
+
+    // Calcular filas necesarias para usar exactamente el mismo grid uniforme que la malla normal
+    let maxCardsInCol = 0;
+    for (let s = 1; s <= totalSemesters; s++) {
+      const count = (approvedByCol.get(s) || []).length + (plannedByCol.get(s) || []).length;
+      if (count > maxCardsInCol) maxCardsInCol = count;
+    }
+    const gridDataRows = Math.max(4, maxCardsInCol);
+    const minRowH = Math.max(120, cachedUniformCardHeight);
+
+    board.style.gridTemplateColumns = `repeat(${totalSemesters}, var(--card-width))`;
+    board.style.gridTemplateRows = `auto auto repeat(${gridDataRows}, minmax(${minRowH}px, 1fr))`;
 
     // Fila 1: encabezados de años (extensible automáticamente a Año 7, Año 8, ...)
     for (let y = 1; y <= totalYears; y++) {
@@ -1111,48 +1162,43 @@
       board.appendChild(semBtn);
     }
 
-    // Agrupar aprobados (en su columna original) y planificados (en su columna asignada)
-    const approvedByCol = new Map();
-    const plannedByCol = new Map();
-    for (let s = 1; s <= totalSemesters; s++) {
-      approvedByCol.set(s, []);
-      plannedByCol.set(s, []);
-    }
-
-    for (const c of data.courses) {
-      if (approvedSet.has(c.sigla)) {
-        const colList = approvedByCol.get(c.semester);
-        if (colList) colList.push(c);
-      } else if (Object.prototype.hasOwnProperty.call(customState.placements, c.sigla)) {
-        const targetCol = customState.placements[c.sigla];
-        if (!plannedByCol.has(targetCol)) plannedByCol.set(targetCol, []);
-        plannedByCol.get(targetCol).push(c);
-      }
-    }
-
-    // Fila 3: pilas verticales por columna
+    // Filas 3..N: fondo vertical iluminado + tarjetas apiladas arriba con tamaño 100% uniforme
     let flyIdx = 0;
     const completedCumulative = new Set(approvedSet);
 
     for (let semNum = 1; semNum <= totalSemesters; semNum++) {
-      const stack = document.createElement('div');
-      const isActive = semNum === customState.activeSem;
-      const isPast = semNum < customState.startSemester && (plannedByCol.get(semNum) || []).length === 0;
-      stack.className = `custom-col-stack${isActive ? ' is-active-column' : ''}${isPast ? ' is-past-col' : ''}`;
-      stack.dataset.sem = String(semNum);
-      stack.style.gridColumn = String(semNum);
-      stack.style.gridRow = '3';
-
-      const appList = (approvedByCol.get(semNum) || []).sort((a, b) => (a.row || 0) - (b.row || 0));
+      const appList = (approvedByCol.get(semNum) || []).sort((a, b) => (a.row || 99) - (b.row || 99) || a.num - b.num);
       const planList = (plannedByCol.get(semNum) || []).sort((a, b) => a.semester - b.semester || a.num - b.num);
+      const isActive = semNum === customState.activeSem;
+      const isPast = semNum < customState.startSemester && planList.length === 0;
 
-      // 1. Ramos aprobados (tachados en rojo, solo lectura visual en modo personalizado)
+      // Fondo vertical de la columna (destaca toda la columna sin alterar el ancho de las tarjetas)
+      const colBg = document.createElement('div');
+      colBg.className = `custom-col-bg${isActive ? ' is-active-column' : ''}${isPast ? ' is-past-col' : ''}`;
+      colBg.dataset.sem = String(semNum);
+      colBg.style.gridColumn = String(semNum);
+      colBg.style.gridRow = `3 / span ${gridDataRows}`;
+      if (!appList.length && !planList.length && isActive) {
+        const emptyHint = document.createElement('div');
+        emptyHint.className = 'custom-col-empty';
+        emptyHint.textContent = 'Haz clic en un ramo del cajón para añadirlo aquí';
+        colBg.appendChild(emptyHint);
+      }
+      board.appendChild(colBg);
+
+      let rowOffset = 0;
+
+      // 1. Ramos aprobados (apilados desde arriba, mismo tamaño uniforme)
       for (const course of appList) {
         const cat = data.categories[course.category];
         const card = document.createElement('div');
         card.className = 'course-card state-approved is-custom-approved';
         card.dataset.sigla = course.sigla;
         card.style.setProperty('--cat-color', cat ? cat.color : '#3584cc');
+        card.style.gridColumn = String(semNum);
+        card.style.gridRow = String(rowOffset + 3);
+        rowOffset++;
+
         const dictadoClass = ['Impar', 'Par', 'Ambos'].includes(course.dictado)
           ? `dictado-${course.dictado}`
           : '';
@@ -1181,10 +1227,10 @@
           e.stopPropagation();
           openDetailModal(course);
         });
-        stack.appendChild(card);
+        board.appendChild(card);
       }
 
-      // 2. Ramos planificados (clickeables para mover, fijar/soltar o devolver al cajón)
+      // 2. Ramos planificados (apilados justo debajo, mismo tamaño uniforme)
       for (const course of planList) {
         const cat = data.categories[course.category];
         const warns = evaluation.courseWarnings[course.sigla] || [];
@@ -1202,6 +1248,10 @@
         }
         card.dataset.sigla = course.sigla;
         card.style.setProperty('--cat-color', cat ? cat.color : '#3584cc');
+        card.style.gridColumn = String(semNum);
+        card.style.gridRow = String(rowOffset + 3);
+        rowOffset++;
+
         card.setAttribute('role', 'button');
         card.setAttribute('tabindex', '0');
         card.title = warns.length
@@ -1248,18 +1298,10 @@
         card.addEventListener('mouseenter', () => highlightRelations(course.sigla));
         card.addEventListener('mouseleave', clearRelations);
 
-        stack.appendChild(card);
-      }
-
-      if (!appList.length && !planList.length && isActive) {
-        const emptyHint = document.createElement('div');
-        emptyHint.className = 'custom-col-empty';
-        emptyHint.textContent = 'Haz clic en un ramo del cajón para añadirlo aquí';
-        stack.appendChild(emptyHint);
+        board.appendChild(card);
       }
 
       for (const c of planList) completedCumulative.add(c.sigla);
-      board.appendChild(stack);
     }
 
     lastAnimatedSiglas = new Set();

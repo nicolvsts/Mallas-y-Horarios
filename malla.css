@@ -2,6 +2,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 :root {
   --bg: #f4f5f8;
   --surface: #ffffff;
@@ -1461,7 +1465,7 @@ body.custom-thinking .aura-3 {
    Tablero en modo Malla personalizada
    =========================== */
 .malla-board.is-custom-board {
-  align-items: start;
+  align-items: stretch;
 }
 
 .semester-header.is-active-column {
@@ -1494,41 +1498,47 @@ body.custom-thinking .aura-3 {
   color: #fef08a;
 }
 
-.custom-col-stack {
-  width: var(--card-width);
-  min-height: 280px;
-  padding: 5px 4px 10px;
+.custom-col-bg {
+  position: relative;
+  z-index: 0;
+  margin: -4px -3px;
   border-radius: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
   background: rgba(255, 255, 255, 0.42);
   border: 1.5px solid transparent;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   transition: background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
 }
 
-.custom-col-stack.is-past-col {
+.custom-col-bg.is-past-col {
   background: rgba(241, 245, 249, 0.45);
 }
 
-.custom-col-stack.is-active-column {
+.custom-col-bg.is-active-column {
   background: linear-gradient(180deg, rgba(99, 102, 241, 0.15) 0%, rgba(14, 165, 233, 0.08) 100%);
   border-color: rgba(99, 102, 241, 0.5);
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.14), 0 12px 28px -8px rgba(79, 70, 229, 0.25);
 }
 
 .custom-col-empty {
-  margin: auto 0;
-  padding: 16px 8px;
+  padding: 16px 10px;
   text-align: center;
   font-size: 11px;
   color: #6366f1;
   font-weight: 600;
-  opacity: 0.78;
+  opacity: 0.82;
+  line-height: 1.4;
+}
+
+.malla-board.is-custom-board .course-card {
+  position: relative;
+  z-index: 1;
+  height: 100%;
 }
 
 .course-card.is-custom-approved {
-  min-height: 104px;
   cursor: default;
 }
 
@@ -1537,7 +1547,6 @@ body.custom-thinking .aura-3 {
 }
 
 .course-card.is-planned {
-  min-height: 114px;
   box-shadow: 0 5px 14px -3px rgba(15, 23, 42, 0.24);
 }
 
