@@ -638,14 +638,16 @@
 
   function syncModeVisibility() {
     const active = customState.active;
+    const generated = Boolean(active && customState.hasGenerated);
     document.body.classList.toggle('custom-mode', active);
-    document.body.classList.toggle('tray-collapsed', active && customState.trayCollapsed);
+    document.body.classList.toggle('plan-generated', generated);
+    document.body.classList.toggle('tray-collapsed', active && !generated && customState.trayCollapsed);
 
     document.getElementById('normalTopbarActions').hidden = active;
     document.getElementById('customTopbarActions').hidden = !active;
     document.getElementById('customToolbar').hidden = !active;
     document.getElementById('customGuideHint').hidden = !active;
-    document.getElementById('pendingTray').hidden = !active;
+    document.getElementById('pendingTray').hidden = !active || generated;
 
     document.getElementById('normalStateLegend').hidden = active;
     document.getElementById('normalStatsPanel').hidden = active;
@@ -1201,41 +1203,58 @@
       board.appendChild(yearHeader);
     }
 
-    // Fila 2: encabezados de semestres futuros (romano centrado antes de generar; romano izq. + SCT der. tras generar)
-    const showSctSummary = Boolean(customState.hasGenerated);
+    // Fila 2: encabezados de semestres futuros
+    // Antes de generar: romano centrado + flechas no clickeables en la columna iluminada.
+    // Tras generar: sin iluminación ni desplazamiento, romano izq. + SCT der.
+    const isGenerated = Boolean(customState.hasGenerated);
     for (let semNum = startSem; semNum <= endSem; semNum++) {
       const colIdx = semNum - startSem + 1;
       const stat = evaluation.semesterStats[semNum];
       const plannedSct = stat ? stat.sct : 0;
       const overLimit = Boolean(stat && stat.overLimit);
-      const isActive = semNum === customState.activeSem;
+      const isActive = !isGenerated && semNum === customState.activeSem;
 
       const semBtn = document.createElement('button');
       semBtn.type = 'button';
-      semBtn.className = `semester-header${showSctSummary ? ' has-sct-summary' : ''}${isActive ? ' is-active-column' : ''}${overLimit ? ' sem-sct-over' : ''}`;
-      semBtn.title = `Insertar ramos en Semestre ${opt.toRoman(semNum)} (${opt.getSemesterParity(semNum)})`;
       semBtn.style.gridColumn = String(colIdx);
       semBtn.style.gridRow = '2';
-      semBtn.innerHTML = showSctSummary
-        ? `
+
+      if (isGenerated) {
+        semBtn.className = `semester-header has-sct-summary is-locked-header${overLimit ? ' sem-sct-over' : ''}`;
+        semBtn.tabIndex = -1;
+        semBtn.title = `Semestre ${opt.toRoman(semNum)} · ${plannedSct} SCT`;
+        semBtn.innerHTML = `
           <span class="sem-roman">${opt.toRoman(semNum)}</span>
           <span class="sem-meta">
             <span class="sem-sct-val">${plannedSct} SCT</span>
           </span>
-        `
-        : `<span class="sem-roman">${opt.toRoman(semNum)}</span>`;
-      semBtn.addEventListener('click', () => setActiveColumn(semNum, false));
+        `;
+      } else {
+        const showArrows = isActive && endSem > startSem;
+        const canPrev = semNum > startSem;
+        const canNext = semNum < endSem;
+        semBtn.className = `semester-header${isActive ? ' is-active-column' : ''}${showArrows ? ' has-nav-arrows' : ''}${overLimit ? ' sem-sct-over' : ''}`;
+        semBtn.title = `Insertar ramos en Semestre ${opt.toRoman(semNum)} (${opt.getSemesterParity(semNum)})`;
+        semBtn.innerHTML = showArrows
+          ? `
+            <span class="sem-nav-arrow${canPrev ? '' : ' is-hidden'}" aria-hidden="true">‹</span>
+            <span class="sem-roman">${opt.toRoman(semNum)}</span>
+            <span class="sem-nav-arrow${canNext ? '' : ' is-hidden'}" aria-hidden="true">›</span>
+          `
+          : `<span class="sem-roman">${opt.toRoman(semNum)}</span>`;
+        semBtn.addEventListener('click', () => setActiveColumn(semNum, false));
+      }
       board.appendChild(semBtn);
     }
 
-    // Filas 3..N: fondo vertical iluminado + tarjetas planificadas apiladas hacia arriba
+    // Filas 3..N: fondo vertical iluminado (solo antes de generar) + tarjetas planificadas apiladas hacia arriba
     let flyIdx = 0;
     const completedCumulative = new Set(approvedSet);
 
     for (let semNum = startSem; semNum <= endSem; semNum++) {
       const colIdx = semNum - startSem + 1;
       const planList = (plannedByCol.get(semNum) || []).sort((a, b) => a.semester - b.semester || a.num - b.num);
-      const isActive = semNum === customState.activeSem;
+      const isActive = !isGenerated && semNum === customState.activeSem;
 
       const colBg = document.createElement('div');
       colBg.className = `custom-col-bg${isActive ? ' is-active-column' : ''}`;
@@ -1272,9 +1291,12 @@
 
         card.setAttribute('role', 'button');
         card.setAttribute('tabindex', '0');
-        card.title = warns.length
-          ? `${warns.map(w => w.text).join(' · ')} — Clic para mover o devolver al cajón`
+        const actionHint = isGenerated
+          ? 'Clic para mover a otro semestre o fijar'
           : 'Clic para mover a otro semestre o devolver al cajón';
+        card.title = warns.length
+          ? `${warns.map(w => w.text).join(' · ')} — ${actionHint}`
+          : actionHint;
 
         const warnBadge = warns.length
           ? `<span class="card-warn-badge" title="${escapeHtml(warns.map(w => w.text).join(' · '))}">!</span>`
@@ -1333,7 +1355,7 @@
     const toggleBtn = document.getElementById('toggleTrayBtn');
     const toggleLabel = document.getElementById('toggleTrayLabel');
 
-    if (!trayEl || !listEl) return;
+    if (!trayEl || !listEl || customState.hasGenerated) return;
 
     trayEl.classList.toggle('is-collapsed', customState.trayCollapsed);
     document.body.classList.toggle('tray-collapsed', customState.active && customState.trayCollapsed);
@@ -1465,6 +1487,9 @@
 
     const pinBtn = document.getElementById('togglePinCourseBtn');
     pinBtn.textContent = isPinned ? 'Soltar fijación (★)' : 'Fijar en este semestre';
+
+    const returnBtn = document.getElementById('returnToTrayBtn');
+    if (returnBtn) returnBtn.hidden = Boolean(customState.hasGenerated);
 
     document.getElementById('moveCourseModal').hidden = false;
     syncScrollLock();
@@ -1989,15 +2014,10 @@
       closeMoveCourseModal();
       renderCustomMode();
     });
-    on('openCourseDetailFromMoveBtn', 'click', () => {
-      const course = moveTargetSigla ? bySigla.get(moveTargetSigla) : null;
-      closeMoveCourseModal();
-      if (course) openDetailModal(course);
-    });
     on('returnToTrayBtn', 'click', () => {
       const target = moveTargetSigla;
       closeMoveCourseModal();
-      if (target) {
+      if (target && !customState.hasGenerated) {
         removeCourseToTray(target);
         showToast(`${target} devuelto al cajón`);
       }

@@ -271,6 +271,40 @@ a.nav-drawer-item,
   padding: 6px 10px;
 }
 
+.semester-header.has-nav-arrows {
+  justify-content: space-between;
+  padding: 6px 8px;
+}
+
+.sem-nav-arrow {
+  width: 12px;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  text-align: center;
+  opacity: 0.8;
+  pointer-events: none;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.sem-nav-arrow.is-hidden {
+  visibility: hidden;
+}
+
+.semester-header.is-locked-header {
+  cursor: default;
+}
+
+.semester-header.is-locked-header:hover {
+  background: var(--sem-bg);
+  border-color: transparent;
+}
+
+.semester-header.is-locked-header.sem-sct-over:hover {
+  border-color: #f59e0b;
+}
+
 .semester-header:hover {
   background: #e1e5ee;
   border-color: #cbd2e0;
@@ -955,6 +989,10 @@ body.custom-mode .malla-main {
 
 body.custom-mode.tray-collapsed .malla-main {
   padding-bottom: 78px;
+}
+
+body.custom-mode.plan-generated .malla-main {
+  padding-bottom: 36px;
 }
 
 .ambient-aura {
@@ -2288,6 +2326,10 @@ body.custom-mode:not(.tray-collapsed) .toast {
 
 body.custom-mode.tray-collapsed .toast {
   bottom: 62px;
+}
+
+body.custom-mode.plan-generated .toast {
+  bottom: 22px;
 }
 
 .toast.show {
