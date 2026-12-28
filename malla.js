@@ -2,7 +2,7 @@
   'use strict';
 
   const STORAGE_KEY = 'malla-civ-1115-state-v1';
-  const CUSTOM_PLANS_KEY = 'malla-civ-1115-custom-plans-v1';
+  const CUSTOM_SAVED_KEY = 'malla-civ-1115-custom-saved-v1';
 
   const data = window.MALLA_DATA;
   const opt = window.MallaOptimizer;
@@ -24,7 +24,6 @@
   }
 
   let state = loadState();
-  let savedStore = loadCustomStore();
   let previousUnlocked = new Set();
 
   let customState = {
@@ -36,8 +35,6 @@
     placements: {},
     pinned: [],
     totalSemesters: data.totalSemesters,
-    currentPlanId: null,
-    currentPlanName: '',
     trayCollapsed: true,
     hasGenerated: false,
   };
@@ -74,52 +71,46 @@
     }
   }
 
-  function loadCustomStore() {
+  function loadSavedCustomPlan() {
     try {
-      const raw = localStorage.getItem(CUSTOM_PLANS_KEY);
-      if (!raw) return { plans: [], activeDraft: null };
+      const raw = localStorage.getItem(CUSTOM_SAVED_KEY);
+      if (!raw) return null;
       const parsed = JSON.parse(raw);
-      return {
-        plans: Array.isArray(parsed.plans) ? parsed.plans : [],
-        activeDraft: parsed.activeDraft && typeof parsed.activeDraft === 'object' ? parsed.activeDraft : null,
-      };
+      return parsed && typeof parsed === 'object' ? parsed : null;
     } catch {
-      return { plans: [], activeDraft: null };
+      return null;
     }
   }
 
-  function saveCustomStore() {
-    try {
-      localStorage.setItem(CUSTOM_PLANS_KEY, JSON.stringify(savedStore));
-    } catch {
-      // Ignorar si localStorage no está disponible
-    }
-  }
-
-  function persistActiveDraft() {
+  function saveCurrentCustomPlan() {
     if (!customState.active) return;
-    savedStore.activeDraft = {
-      approved: [...customState.approved],
-      startSemester: customState.startSemester,
-      activeSem: customState.activeSem,
-      maxSct: customState.maxSct,
-      placements: { ...customState.placements },
-      pinned: [...customState.pinned],
-      totalSemesters: customState.totalSemesters,
-      currentPlanId: customState.currentPlanId,
-      currentPlanName: customState.currentPlanName,
-      hasGenerated: customState.hasGenerated,
-    };
-    saveCustomStore();
+    try {
+      const hasAny = Object.keys(customState.placements).length > 0;
+      if (!hasAny) {
+        localStorage.removeItem(CUSTOM_SAVED_KEY);
+        showToast('Malla guardada limpiada');
+        return;
+      }
+      const snapshot = {
+        approved: [...customState.approved],
+        startSemester: customState.startSemester,
+        activeSem: customState.activeSem,
+        maxSct: customState.maxSct,
+        placements: { ...customState.placements },
+        pinned: [...customState.pinned],
+        totalSemesters: getEffectiveTotalSemesters(),
+        hasGenerated: customState.hasGenerated,
+      };
+      localStorage.setItem(CUSTOM_SAVED_KEY, JSON.stringify(snapshot));
+      showToast('Malla personalizada guardada');
+    } catch {
+      showToast('No se pudo guardar en este navegador');
+    }
   }
 
   /* ===========================
      Utilidades
      =========================== */
-  function uid(prefix = 'plan') {
-    return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-  }
-
   function escapeHtml(str) {
     const div = document.createElement('div');
     div.textContent = str ?? '';
@@ -156,21 +147,9 @@
     return dictado;
   }
 
-  function formatDateShort(ts) {
-    try {
-      return new Date(ts).toLocaleDateString('es-CL', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      });
-    } catch {
-      return '';
-    }
-  }
-
   function syncScrollLock() {
     const navDrawer = document.getElementById('navDrawer');
-    const modalIds = ['detailModal', 'moveCourseModal', 'savedPlansModal', 'exportReadyModal'];
+    const modalIds = ['detailModal', 'moveCourseModal', 'exportReadyModal'];
     const anyModal = modalIds.some(id => {
       const el = document.getElementById(id);
       return el && !el.hidden;
@@ -188,15 +167,7 @@
     btn.setAttribute('aria-expanded', String(open));
   }
 
-  function syncSavedBadges() {
-    const count = savedStore.plans.length;
-    const normBtn = document.getElementById('normalSavedPlansBtn');
-    const normCount = document.getElementById('normalSavedCount');
-    const custCount = document.getElementById('savedPlansCount');
-    if (normCount) normCount.textContent = String(count);
-    if (custCount) custCount.textContent = String(count);
-    if (normBtn) normBtn.hidden = count === 0;
-
+  function syncEnterCustomButton() {
     const enterBtn = document.getElementById('enterCustomModeBtn');
     if (enterBtn) {
       const noApproved = state.approved.length === 0;
@@ -451,7 +422,7 @@
   }
 
   function render(animateNewlyUnlocked = false) {
-    syncSavedBadges();
+    syncEnterCustomButton();
     if (customState.active) {
       renderCustomMode();
       return;
@@ -666,111 +637,63 @@
 
     const titleEl = document.getElementById('careerTitle');
     if (titleEl) {
-      if (!active) {
-        titleEl.textContent = 'Malla Interactiva';
-      } else {
-        titleEl.textContent = customState.currentPlanName
-          ? `Malla personalizada · ${customState.currentPlanName}`
-          : 'Malla personalizada';
-      }
+      titleEl.textContent = active ? 'Malla personalizada' : 'Malla Interactiva';
     }
   }
 
-  function enterCustomMode(savedPlan = null) {
-    if (savedPlan) {
-      const startSem = Math.max(1, Number(savedPlan.startSemester) || 1);
+  function enterCustomMode() {
+    const approvedNow = [...state.approved];
+    const approvedNowSet = new Set(approvedNow);
+    const saved = loadSavedCustomPlan();
+    const defaultSem = suggestNextSemester(approvedNow);
+
+    if (saved) {
+      const startSem = Math.max(1, Math.min(data.totalSemesters, Number(saved.startSemester) || defaultSem));
       const cleanPlacements = {};
-      const approvedSavedSet = new Set(
-        Array.isArray(savedPlan.approved)
-          ? savedPlan.approved.filter(s => bySigla.has(s))
-          : state.approved
-      );
-      for (const [s, sem] of Object.entries(savedPlan.placements || {})) {
+      for (const [s, sem] of Object.entries(saved.placements || {})) {
         const sNum = Math.max(1, Number(sem) || 1);
-        if (!approvedSavedSet.has(s) && bySigla.has(s) && sNum >= startSem) {
+        if (!approvedNowSet.has(s) && bySigla.has(s) && sNum >= startSem) {
           cleanPlacements[s] = sNum;
         }
       }
-      const maxPlaced = Object.values(cleanPlacements).reduce((m, v) => Math.max(m, v), startSem);
-      const hasGen = Boolean(savedPlan.hasGenerated || Object.keys(cleanPlacements).length);
+      const cleanPinned = (Array.isArray(saved.pinned) ? saved.pinned : []).filter(
+        s => !approvedNowSet.has(s) && Object.prototype.hasOwnProperty.call(cleanPlacements, s)
+      );
+      const hasAnyPlaced = Object.keys(cleanPlacements).length > 0;
+      const effectiveStart = hasAnyPlaced ? startSem : defaultSem;
+      const maxPlaced = Object.values(cleanPlacements).reduce((m, v) => Math.max(m, v), effectiveStart);
+      const hasGen = Boolean(saved.hasGenerated && hasAnyPlaced);
+
       customState = {
         active: true,
-        approved: Array.from(approvedSavedSet),
-        startSemester: startSem,
-        activeSem: Math.max(startSem, Number(savedPlan.activeSem || startSem) || startSem),
-        maxSct: Math.max(10, Math.min(80, Number(savedPlan.maxSct) || 35)),
+        approved: approvedNow,
+        startSemester: effectiveStart,
+        activeSem: hasAnyPlaced ? Math.max(effectiveStart, Number(saved.activeSem) || effectiveStart) : effectiveStart,
+        maxSct: Math.max(10, Math.min(80, Number(saved.maxSct) || 35)),
         placements: cleanPlacements,
-        pinned: (Array.isArray(savedPlan.pinned) ? savedPlan.pinned : []).filter(
-          s => Object.prototype.hasOwnProperty.call(cleanPlacements, s)
-        ),
+        pinned: cleanPinned,
         totalSemesters: hasGen
-          ? Math.max(startSem, maxPlaced)
-          : Math.max(data.totalSemesters, Number(savedPlan.totalSemesters) || data.totalSemesters, startSem),
-        currentPlanId: savedPlan.id || null,
-        currentPlanName: savedPlan.name || '',
+          ? Math.max(effectiveStart, maxPlaced)
+          : Math.max(data.totalSemesters, effectiveStart, maxPlaced),
         trayCollapsed: true,
         hasGenerated: hasGen,
       };
     } else {
-      const approvedNow = [...state.approved];
-      const approvedNowSet = new Set(approvedNow);
-      const draft = savedStore.activeDraft;
-
-      if (draft && typeof draft === 'object') {
-        const defaultSem = suggestNextSemester(approvedNow);
-        const startSem = Math.max(1, Math.min(data.totalSemesters, Number(draft.startSemester) || defaultSem));
-        const cleanPlacements = {};
-        for (const [s, sem] of Object.entries(draft.placements || {})) {
-          const sNum = Math.max(1, Number(sem) || 1);
-          if (!approvedNowSet.has(s) && bySigla.has(s) && sNum >= startSem) {
-            cleanPlacements[s] = sNum;
-          }
-        }
-        const cleanPinned = (Array.isArray(draft.pinned) ? draft.pinned : []).filter(
-          s => !approvedNowSet.has(s) && Object.prototype.hasOwnProperty.call(cleanPlacements, s)
-        );
-        const hasAnyPlaced = Object.keys(cleanPlacements).length > 0;
-        const effectiveStart = hasAnyPlaced ? startSem : defaultSem;
-        const maxPlaced = Object.values(cleanPlacements).reduce((m, v) => Math.max(m, v), effectiveStart);
-        const hasGen = Boolean(draft.hasGenerated && hasAnyPlaced);
-
-        customState = {
-          active: true,
-          approved: approvedNow,
-          startSemester: effectiveStart,
-          activeSem: hasAnyPlaced ? Math.max(effectiveStart, Number(draft.activeSem) || effectiveStart) : effectiveStart,
-          maxSct: Math.max(10, Math.min(80, Number(draft.maxSct) || 35)),
-          placements: cleanPlacements,
-          pinned: cleanPinned,
-          totalSemesters: hasGen
-            ? Math.max(effectiveStart, maxPlaced)
-            : Math.max(data.totalSemesters, effectiveStart, maxPlaced),
-          currentPlanId: draft.currentPlanId || null,
-          currentPlanName: draft.currentPlanName || '',
-          trayCollapsed: true,
-          hasGenerated: hasGen,
-        };
-      } else {
-        const defaultSem = suggestNextSemester(approvedNow);
-        customState = {
-          active: true,
-          approved: approvedNow,
-          startSemester: defaultSem,
-          activeSem: defaultSem,
-          maxSct: 35,
-          placements: {},
-          pinned: [],
-          totalSemesters: Math.max(data.totalSemesters, defaultSem),
-          currentPlanId: null,
-          currentPlanName: '',
-          trayCollapsed: true,
-          hasGenerated: false,
-        };
-      }
+      customState = {
+        active: true,
+        approved: approvedNow,
+        startSemester: defaultSem,
+        activeSem: defaultSem,
+        maxSct: 35,
+        placements: {},
+        pinned: [],
+        totalSemesters: Math.max(data.totalSemesters, defaultSem),
+        trayCollapsed: true,
+        hasGenerated: false,
+      };
     }
 
     // Cajón cerrado por defecto y guía contraída al entrar
-    customState.trayCollapsed = true;
     const guideToggle = document.getElementById('customGuideToggle');
     const guideBody = document.getElementById('customGuideBody');
     if (guideToggle) guideToggle.setAttribute('aria-expanded', 'false');
@@ -778,13 +701,12 @@
 
     lastAnimatedSiglas = new Set();
     syncModeVisibility();
-    persistActiveDraft();
     renderCustomMode();
     scrollToSemesterColumn(customState.activeSem);
   }
 
   function exitCustomMode() {
-    persistActiveDraft();
+    // Salir sin guardar descarta cambios no guardados: no persiste en localStorage
     customState.active = false;
     document.body.classList.remove('custom-thinking');
     syncModeVisibility();
@@ -832,7 +754,6 @@
 
     customState.totalSemesters = Math.max(data.totalSemesters, clamped);
     lastAnimatedSiglas = new Set();
-    persistActiveDraft();
     renderCustomMode();
     if (shouldScroll) scrollToSemesterColumn(clamped);
     if (returnedCount > 0) {
@@ -847,7 +768,6 @@
     const clamped = Math.max(startSem, Math.min(endSem, Math.floor(Number(semNum) || startSem)));
     customState.activeSem = clamped;
     lastAnimatedSiglas = new Set();
-    persistActiveDraft();
     renderCustomMode();
     if (shouldScroll) scrollToSemesterColumn(clamped);
   }
@@ -874,7 +794,6 @@
     if (sem > customState.totalSemesters) customState.totalSemesters = sem;
 
     lastAnimatedSiglas = new Set([sigla]);
-    persistActiveDraft();
     renderCustomMode();
 
     // Alerta suave sin bloquear si el ramo o semestre tiene alguna advertencia
@@ -907,7 +826,6 @@
       syncModeVisibility();
     }
     lastAnimatedSiglas = new Set();
-    persistActiveDraft();
     renderCustomMode();
   }
 
@@ -924,7 +842,6 @@
     customState.trayCollapsed = true;
     lastAnimatedSiglas = new Set();
     syncModeVisibility();
-    persistActiveDraft();
     renderCustomMode();
     showToast('Ramos devueltos al cajón');
   }
@@ -988,7 +905,6 @@
       document.body.classList.remove('custom-thinking');
 
       syncModeVisibility();
-      persistActiveDraft();
       renderCustomMode();
 
       const spanSems = endSem - effectiveStart + 1;
@@ -1043,7 +959,7 @@
      =========================== */
   function renderCustomMode() {
     syncModeVisibility();
-    syncSavedBadges();
+    syncEnterCustomButton();
 
     const startSem = Math.max(1, Math.min(data.totalSemesters, customState.startSemester));
     customState.startSemester = startSem;
@@ -1509,169 +1425,6 @@
   }
 
   /* ===========================
-     Modal de versiones guardadas
-     =========================== */
-  function openSavedPlansModal() {
-    setExportPopoverOpen(false);
-    const form = document.getElementById('savePlanForm');
-    const divider = document.querySelector('.saved-divider');
-    const nameInput = document.getElementById('savePlanNameInput');
-    const overwriteBtn = document.getElementById('overwritePlanBtn');
-
-    // Solo mostrar el formulario de guardado si estamos en modo Malla personalizada
-    if (form) form.hidden = !customState.active;
-    if (divider) divider.hidden = !customState.active;
-
-    if (customState.active) {
-      if (nameInput) {
-        nameInput.value = customState.currentPlanName || '';
-      }
-      const existing = customState.currentPlanId
-        ? savedStore.plans.find(p => p.id === customState.currentPlanId)
-        : null;
-      if (overwriteBtn) {
-        overwriteBtn.hidden = !existing;
-        if (existing) overwriteBtn.textContent = `Actualizar "${existing.name}"`;
-      }
-    }
-
-    renderSavedPlansList();
-    document.getElementById('savedPlansModal').hidden = false;
-    syncScrollLock();
-  }
-
-  function closeSavedPlansModal() {
-    document.getElementById('savedPlansModal').hidden = true;
-    syncScrollLock();
-  }
-
-  function renderSavedPlansList() {
-    const listEl = document.getElementById('savedPlansList');
-    const emptyEl = document.getElementById('savedPlansEmpty');
-    if (!listEl) return;
-    listEl.innerHTML = '';
-
-    if (!savedStore.plans.length) {
-      if (emptyEl) emptyEl.hidden = false;
-      return;
-    }
-    if (emptyEl) emptyEl.hidden = true;
-
-    const sorted = [...savedStore.plans].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-    for (const plan of sorted) {
-      const isCurrent = customState.active && customState.currentPlanId === plan.id;
-      const placedCount = Object.keys(plan.placements || {}).length;
-      const startS = Math.max(1, Number(plan.startSemester) || 1);
-      const endS = Math.max(startS, Number(plan.totalSemesters) || startS);
-      const spanS = endS - startS + 1;
-
-      const row = document.createElement('div');
-      row.className = `saved-plan-item${isCurrent ? ' is-active' : ''}`;
-      row.innerHTML = `
-        <div class="saved-plan-info">
-          <div class="saved-plan-name">${escapeHtml(plan.name)}</div>
-          <div class="saved-plan-meta">Sem. ${opt.toRoman(startS)}–${opt.toRoman(endS)} (${spanS} sem.) · Máx. ${plan.maxSct || 35} SCT · ${placedCount} ramos · ${escapeHtml(formatDateShort(plan.updatedAt))}</div>
-        </div>
-        <div class="saved-plan-btns">
-          <button type="button" class="saved-mini-btn saved-mini-btn-primary open-plan-btn">Abrir</button>
-          <button type="button" class="saved-mini-btn rename-plan-btn" title="Renombrar">✎</button>
-          <button type="button" class="saved-mini-btn saved-mini-btn-del delete-plan-btn" title="Eliminar">✕</button>
-        </div>
-      `;
-
-      row.querySelector('.open-plan-btn').addEventListener('click', () => {
-        closeSavedPlansModal();
-        enterCustomMode(plan);
-        showToast(`Malla "${plan.name}" cargada`);
-      });
-
-      row.querySelector('.rename-plan-btn').addEventListener('click', () => {
-        const nextName = prompt('Nuevo nombre para esta malla personalizada:', plan.name);
-        if (!nextName || !nextName.trim()) return;
-        plan.name = nextName.trim().slice(0, 55);
-        plan.updatedAt = Date.now();
-        if (customState.currentPlanId === plan.id) {
-          customState.currentPlanName = plan.name;
-          syncModeVisibility();
-          persistActiveDraft();
-        }
-        saveCustomStore();
-        renderSavedPlansList();
-        showToast('Nombre actualizado');
-      });
-
-      row.querySelector('.delete-plan-btn').addEventListener('click', () => {
-        if (!confirm(`¿Eliminar la malla guardada "${plan.name}"?`)) return;
-        savedStore.plans = savedStore.plans.filter(p => p.id !== plan.id);
-        if (customState.currentPlanId === plan.id) {
-          customState.currentPlanId = null;
-          customState.currentPlanName = '';
-          syncModeVisibility();
-          persistActiveDraft();
-        }
-        saveCustomStore();
-        syncSavedBadges();
-        renderSavedPlansList();
-        showToast('Versión eliminada');
-      });
-
-      listEl.appendChild(row);
-    }
-  }
-
-  function buildPlanSnapshot(id, name) {
-    return {
-      id,
-      name,
-      updatedAt: Date.now(),
-      approved: [...customState.approved],
-      startSemester: customState.startSemester,
-      activeSem: customState.activeSem,
-      maxSct: customState.maxSct,
-      placements: { ...customState.placements },
-      pinned: [...customState.pinned],
-      totalSemesters: getEffectiveTotalSemesters(),
-      hasGenerated: customState.hasGenerated,
-    };
-  }
-
-  function handleSaveNewPlan(e) {
-    e.preventDefault();
-    if (!customState.active) return;
-    const input = document.getElementById('savePlanNameInput');
-    const rawName = input ? input.value.trim() : '';
-    const defaultName = `Malla ${savedStore.plans.length + 1} (${customState.maxSct} SCT)`;
-    const name = (rawName || defaultName).slice(0, 55);
-
-    const newPlan = buildPlanSnapshot(uid('malla'), name);
-    savedStore.plans.push(newPlan);
-    customState.currentPlanId = newPlan.id;
-    customState.currentPlanName = newPlan.name;
-
-    saveCustomStore();
-    persistActiveDraft();
-    syncSavedBadges();
-    syncModeVisibility();
-    closeSavedPlansModal();
-    showToast(`Guardada como "${name}"`);
-  }
-
-  function handleOverwriteCurrentPlan() {
-    if (!customState.active || !customState.currentPlanId) return;
-    const idx = savedStore.plans.findIndex(p => p.id === customState.currentPlanId);
-    if (idx === -1) return;
-    const input = document.getElementById('savePlanNameInput');
-    const name = (input && input.value.trim() ? input.value.trim() : savedStore.plans[idx].name).slice(0, 55);
-    savedStore.plans[idx] = buildPlanSnapshot(customState.currentPlanId, name);
-    customState.currentPlanName = name;
-    saveCustomStore();
-    persistActiveDraft();
-    syncModeVisibility();
-    closeSavedPlansModal();
-    showToast(`"${name}" actualizada`);
-  }
-
-  /* ===========================
      Exportar a PNG completa y Compartir (seguro para Samsung Internet)
      =========================== */
   function dataUrlToBlob(dataUrl) {
@@ -1734,7 +1487,7 @@
     headerDiv.style.paddingBottom = '10px';
     headerDiv.style.borderBottom = '1px solid #dfe3ec';
 
-    const planLabel = customState.currentPlanName || `${data.career} (${data.plan})`;
+    const planLabel = `${data.career} (${data.plan})`;
     const plannedCount = Object.keys(customState.placements).length;
     headerDiv.innerHTML = `
       <div>
@@ -1783,11 +1536,7 @@
         logging: false,
       });
 
-      const safeName = (customState.currentPlanName || 'malla-personalizada')
-        .toLowerCase()
-        .replace(/[^a-z0-9áéíóúñ_-]+/gi, '-')
-        .replace(/^-|-$/g, '');
-      const filename = `${safeName || 'malla-personalizada'}.png`;
+      const filename = 'malla-personalizada.png';
 
       let blob = await new Promise(resolve => {
         if (canvas.toBlob) canvas.toBlob(resolve, 'image/png');
@@ -1817,7 +1566,7 @@
     try {
       await navigator.share({
         files: [file],
-        title: customState.currentPlanName || 'Malla personalizada',
+        title: 'Malla personalizada',
       });
       return { ok: true, aborted: false };
     } catch (err) {
@@ -1943,10 +1692,8 @@
     // Botones modo Malla personalizada en topbar
     on('enterCustomModeBtn', 'click', () => {
       if (!state.approved.length) return;
-      enterCustomMode(null);
+      enterCustomMode();
     });
-    on('normalSavedPlansBtn', 'click', openSavedPlansModal);
-    on('openSavedPlansBtn', 'click', openSavedPlansModal);
     on('exitCustomModeBtn', 'click', exitCustomMode);
 
     // Popover de exportar / compartir
@@ -1974,19 +1721,17 @@
       const raw = parseInt(e.target.value, 10);
       if (!Number.isFinite(raw)) return;
       customState.maxSct = Math.max(10, Math.min(80, raw));
-      persistActiveDraft();
       renderCustomMode();
     });
     on('maxSctInput', 'blur', e => {
       const raw = parseInt(e.target.value, 10);
       customState.maxSct = Number.isFinite(raw) ? Math.max(10, Math.min(80, raw)) : 35;
       e.target.value = String(customState.maxSct);
-      persistActiveDraft();
       renderCustomMode();
     });
 
     on('generatePlanBtn', 'click', runAutoGenerate);
-    on('savePlanQuickBtn', 'click', openSavedPlansModal);
+    on('savePlanQuickBtn', 'click', saveCurrentCustomPlan);
     on('resetCustomPlanBtn', 'click', resetCustomPlan);
 
     // Guía desplegable "¿Cuándo añadir ramos manualmente?"
@@ -2030,7 +1775,6 @@
         customState.pinned.push(moveTargetSigla);
         showToast(`${moveTargetSigla} fijado en Semestre ${opt.toRoman(customState.placements[moveTargetSigla])}`);
       }
-      persistActiveDraft();
       closeMoveCourseModal();
       renderCustomMode();
     });
@@ -2042,14 +1786,6 @@
         showToast(`${target} devuelto al cajón`);
       }
     });
-
-    // Modal versiones guardadas
-    on('closeSavedPlansBtn', 'click', closeSavedPlansModal);
-    on('savedPlansModal', 'click', e => {
-      if (e.target.id === 'savedPlansModal') closeSavedPlansModal();
-    });
-    on('savePlanForm', 'submit', handleSaveNewPlan);
-    on('overwritePlanBtn', 'click', handleOverwriteCurrentPlan);
 
     // Modal respaldo compartir
     on('closeExportReadyBtn', 'click', closeExportReadyModal);
@@ -2074,13 +1810,11 @@
       if (e.key !== 'Escape') return;
       const exportPop = document.getElementById('exportPopover');
       const exportReady = document.getElementById('exportReadyModal');
-      const savedModal = document.getElementById('savedPlansModal');
       const moveModal = document.getElementById('moveCourseModal');
       const detailModal = document.getElementById('detailModal');
 
       if (exportPop && !exportPop.hidden) setExportPopoverOpen(false);
       else if (exportReady && !exportReady.hidden) closeExportReadyModal();
-      else if (savedModal && !savedModal.hidden) closeSavedPlansModal();
       else if (moveModal && !moveModal.hidden) closeMoveCourseModal();
       else if (detailModal && !detailModal.hidden) closeDetailModal();
       else if (navDrawer && navDrawer.classList.contains('open')) setNavOpen(false);
