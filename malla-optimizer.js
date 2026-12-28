@@ -207,11 +207,9 @@
       const groups = c.prereqGroups || [];
       if (!groups.length) continue;
 
-      // Si algún grupo OR ya está satisfecho por los aprobados, no bloquea ningún ramo pendiente
       const alreadySatisfied = groups.some(g => g.every(req => approvedSet.has(req)));
       if (alreadySatisfied) continue;
 
-      // Tomar el grupo con menos requisitos pendientes para modelar la ruta más corta
       let bestGroup = null;
       let bestMissingCount = Infinity;
       for (const g of groups) {
@@ -228,14 +226,13 @@
       }
     }
 
-    // Memoización de dp[sigla][parityIdx] donde parityIdx: 1 = Impar, 0 = Par
     const dp = new Map();
     const visiting = new Set();
 
     function calcDp(sigla, parityIdx) {
       const key = `${sigla}:${parityIdx}`;
       if (dp.has(key)) return dp.get(key);
-      if (visiting.has(key)) return 1; // guardia anti-ciclo
+      if (visiting.has(key)) return 1;
       visiting.add(key);
 
       let best = 1;
@@ -292,13 +289,9 @@
   }
 
   /**
-   * Optimiza la distribución de todos los ramos pendientes no fijados desde startSemester hacia adelante.
+   * Fase 1: genera una asignación factible con un tope suave `softCap` (y tope duro `hardCap`).
    */
-  function optimizePlan({ courses, approvedSiglas, pinnedMap, startSemester, maxSct, baseSemesters = 12 }) {
-    const limit = Math.max(10, Math.floor(Number(maxSct) || 35));
-    const approvedSet = new Set(approvedSiglas || []);
-    const bySigla = new Map(courses.map(c => [c.sigla, c]));
-
+  function runGreedyPass({ courses, bySigla, approvedSet, pinnedMap, effectiveStart, softCap, hardCap, prio }) {
     const placements = {};
     const pinnedBySem = new Map();
     for (const [sigla, rawSem] of Object.entries(pinnedMap || {})) {
@@ -309,10 +302,8 @@
       pinnedBySem.get(sem).push(sigla);
     }
 
-    const effectiveStart = Math.max(1, Math.floor(Number(startSemester) || 1));
     const remainingRegular = new Set();
     const remainingCapstones = new Set();
-
     for (const c of courses) {
       if (approvedSet.has(c.sigla) || Object.prototype.hasOwnProperty.call(placements, c.sigla)) {
         continue;
@@ -321,9 +312,6 @@
       else remainingRegular.add(c.sigla);
     }
 
-    const prio = buildPriorityTables(courses, approvedSet);
-
-    // Completados antes de effectiveStart: aprobados + cualquier ramo fijado en semestres < effectiveStart
     const completed = new Set(approvedSet);
     for (const [sigla, sem] of Object.entries(placements)) {
       if (sem < effectiveStart) completed.add(sigla);
@@ -349,7 +337,6 @@
         if (c) usedSct += Number(c.sct) || 0;
       }
 
-      // Ciclo interno para capturar correquisitos liberados en el mismo semestre (ej. MAT021 -> FIS110)
       while (remainingRegular.size > 0) {
         const eligible = [];
         for (const sigla of remainingRegular) {
@@ -379,14 +366,10 @@
           return a.num - b.num;
         });
 
-        let picked = eligible.find(c => usedSct + (Number(c.sct) || 0) <= limit);
-
-        // Válvula de seguridad: si un ramo individual supera el tope (ej. CIV398 = 22 SCT con tope < 22)
-        // y el semestre aún está vacío, ubicarlo para evitar estancamiento infinito.
+        let picked = eligible.find(c => usedSct + (Number(c.sct) || 0) <= softCap);
         if (!picked && sameSemSet.size === 0) {
-          picked = eligible[0];
+          picked = eligible.find(c => usedSct + (Number(c.sct) || 0) <= hardCap) || eligible[0];
         }
-
         if (!picked) break;
 
         placements[picked.sigla] = sem;
@@ -396,7 +379,6 @@
         if (sem > highestNonCapstoneSem) highestNonCapstoneSem = sem;
       }
 
-      // Manejo de ramos capstone (CIVOP1): ubicar junto a CIV398 o al final de la malla
       if (remainingCapstones.size > 0) {
         const civ398Here = sameSemSet.has('CIV398');
         const readyForEnd = remainingRegular.size === 0 && sem >= highestNonCapstoneSem;
@@ -407,7 +389,7 @@
             if (!isParityCompatible(cap, sem)) continue;
             const req = getUnmetPrereqs(cap, completed, sameSemSet);
             if (!req.met) continue;
-            const fits = usedSct + (Number(cap.sct) || 0) <= limit;
+            const fits = usedSct + (Number(cap.sct) || 0) <= hardCap;
             if (fits || (readyForEnd && sameSemSet.size === 0)) {
               placements[cap.sigla] = sem;
               sameSemSet.add(cap.sigla);
@@ -421,7 +403,6 @@
       for (const s of sameSemSet) completed.add(s);
     }
 
-    // Seguridad extrema: si quedara algún ramo imposible por datos inconsistentes, colocarlo al final
     let lastUsedSem = effectiveStart;
     for (const sem of Object.values(placements)) {
       if (sem > lastUsedSem) lastUsedSem = sem;
@@ -434,17 +415,436 @@
       }
       lastUsedSem = fallbackSem;
     }
+
+    return { placements, lastUsedSem };
+  }
+
+  /**
+   * Compara dos tuplas de costo lexicográficamente (menor es mejor):
+   * [sumSq (varianza), spread (max-min), peak (max), orderPenalty]
+   */
+  function isCostBetter(a, b) {
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) return a[i] < b[i];
+    }
+    return false;
+  }
+
+  function computeBalanceCost(loads, placements, unpinned, bySigla, startSem, endSem) {
+    let sumSq = 0;
+    let minL = Infinity;
+    let maxL = -Infinity;
+    for (let s = startSem; s <= endSem; s++) {
+      const v = loads[s] || 0;
+      sumSq += v * v;
+      if (v < minL) minL = v;
+      if (v > maxL) maxL = v;
+    }
+    let orderPen = 0;
+    for (const sigla of unpinned) {
+      const c = bySigla.get(sigla);
+      if (c) orderPen += Math.abs(placements[sigla] - c.semester);
+    }
+    return [sumSq, maxL - minL, maxL, orderPen];
+  }
+
+  /**
+   * Verifica que el subconjunto `checkSiglas` cumpla paridad, rango, regla CIVOE >= 7,
+   * prerrequisitos y correquisitos (respetando overrides manuales ya existentes en `preBrokenPinned`).
+   */
+  function isSubsetValid(placements, checkSiglas, bySigla, approvedSet, pinnedSet, preBrokenPinned, startSem, endSem) {
+    for (const sigla of checkSiglas) {
+      const c = bySigla.get(sigla);
+      if (!c) continue;
+      const sem = placements[sigla];
+      const isPinned = pinnedSet.has(sigla);
+
+      if (!isPinned) {
+        if (sem == null || sem < startSem || sem > endSem) return false;
+        if (!isParityCompatible(c, sem)) return false;
+        if (isCivoe(c) && sem < 7) return false;
+      } else if (preBrokenPinned.has(sigla)) {
+        continue;
+      }
+
+      const groups = c.prereqGroups || [];
+      if (groups.length) {
+        let ok = false;
+        for (const group of groups) {
+          if (group.every(req => approvedSet.has(req) || (placements[req] != null && placements[req] < sem))) {
+            ok = true;
+            break;
+          }
+        }
+        if (!ok) return false;
+      }
+
+      for (const co of c.coreqs || []) {
+        if (!approvedSet.has(co) && !(placements[co] != null && placements[co] <= sem)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Fase 2: dentro de la duración mínima fija [startSem .. endSem], homogeneiza la carga
+   * de créditos mediante movimientos individuales, intercambios de pares y desplazamientos de cadenas.
+   */
+  function refineCreditBalance({ initialPlacements, courses, bySigla, revDeps, approvedSet, pinnedSet, startSem, endSem, hardCap }) {
+    const p = { ...initialPlacements };
+    const unpinned = Object.keys(p).filter(s => !pinnedSet.has(s) && p[s] >= startSem);
+    if (!unpinned.length || endSem <= startSem) return p;
+
+    // Detectar ramos fijados que el usuario ya dejó deliberadamente sin prerrequisito
+    const preBrokenPinned = new Set();
+    for (const sigla of pinnedSet) {
+      if (p[sigla] == null) continue;
+      if (!isSubsetValid(p, [sigla], bySigla, approvedSet, pinnedSet, new Set(), startSem, endSem)) {
+        preBrokenPinned.add(sigla);
+      }
+    }
+
+    const loads = {};
+    for (let s = startSem; s <= endSem; s++) loads[s] = 0;
+    for (const [sigla, sem] of Object.entries(p)) {
+      if (sem >= startSem && sem <= endSem) {
+        const c = bySigla.get(sigla);
+        if (c) loads[sem] += Number(c.sct) || 0;
+      }
+    }
+
+    const totalSems = endSem - startSem + 1;
+    let totalSct = 0;
+    for (let s = startSem; s <= endSem; s++) totalSct += loads[s];
+    const avgLoad = totalSct / Math.max(1, totalSems);
+
+    for (let iter = 0; iter < 120; iter++) {
+      let bestCost = computeBalanceCost(loads, p, unpinned, bySigla, startSem, endSem);
+
+      // 1) Movimiento de 1 asignatura hacia otro semestre válido dentro de [startSem .. endSem]
+      let bestMove = null;
+      for (const sigla of unpinned) {
+        const c = bySigla.get(sigla);
+        if (!c || isCapstone(c)) continue;
+        const oldSem = p[sigla];
+        const sct = Number(c.sct) || 0;
+
+        const affected = [sigla];
+        for (const dep of revDeps.get(sigla) || []) {
+          if (p[dep] != null) affected.push(dep);
+        }
+
+        for (let newSem = startSem; newSem <= endSem; newSem++) {
+          if (newSem === oldSem) continue;
+          if (!isParityCompatible(c, newSem)) continue;
+          if (isCivoe(c) && newSem < 7) continue;
+          if (loads[newSem] + sct > hardCap) continue;
+
+          p[sigla] = newSem;
+          if (isSubsetValid(p, affected, bySigla, approvedSet, pinnedSet, preBrokenPinned, startSem, endSem)) {
+            loads[oldSem] -= sct;
+            loads[newSem] += sct;
+            const nc = computeBalanceCost(loads, p, unpinned, bySigla, startSem, endSem);
+            if (isCostBetter(nc, bestCost)) {
+              bestCost = nc;
+              bestMove = { sigla, oldSem, newSem, sct };
+            }
+            loads[oldSem] += sct;
+            loads[newSem] -= sct;
+          }
+          p[sigla] = oldSem;
+        }
+      }
+
+      if (bestMove) {
+        p[bestMove.sigla] = bestMove.newSem;
+        loads[bestMove.oldSem] -= bestMove.sct;
+        loads[bestMove.newSem] += bestMove.sct;
+        continue;
+      }
+
+      // 2) Intercambio de 2 asignaturas de distinto peso entre semestres
+      let bestSwap = null;
+      for (let i = 0; i < unpinned.length; i++) {
+        const a = unpinned[i];
+        const ca = bySigla.get(a);
+        if (!ca || isCapstone(ca)) continue;
+        const sa = p[a];
+        const sctA = Number(ca.sct) || 0;
+
+        for (let j = i + 1; j < unpinned.length; j++) {
+          const b = unpinned[j];
+          const cb = bySigla.get(b);
+          if (!cb || isCapstone(cb)) continue;
+          const sb = p[b];
+          const sctB = Number(cb.sct) || 0;
+          if (sa === sb || sctA === sctB) continue;
+          if (!isParityCompatible(ca, sb) || !isParityCompatible(cb, sa)) continue;
+          if ((isCivoe(ca) && sb < 7) || (isCivoe(cb) && sa < 7)) continue;
+
+          const newLoadA = loads[sa] - sctA + sctB;
+          const newLoadB = loads[sb] - sctB + sctA;
+          if (newLoadA > hardCap && newLoadA > loads[sa]) continue;
+          if (newLoadB > hardCap && newLoadB > loads[sb]) continue;
+
+          p[a] = sb;
+          p[b] = sa;
+          const affSet = new Set([a, b]);
+          for (const dep of revDeps.get(a) || []) if (p[dep] != null) affSet.add(dep);
+          for (const dep of revDeps.get(b) || []) if (p[dep] != null) affSet.add(dep);
+
+          if (isSubsetValid(p, affSet, bySigla, approvedSet, pinnedSet, preBrokenPinned, startSem, endSem)) {
+            loads[sa] = newLoadA;
+            loads[sb] = newLoadB;
+            const nc = computeBalanceCost(loads, p, unpinned, bySigla, startSem, endSem);
+            if (isCostBetter(nc, bestCost)) {
+              bestCost = nc;
+              bestSwap = { a, b, sa, sb, sctA, sctB };
+            }
+            loads[sa] += sctA - sctB;
+            loads[sb] += sctB - sctA;
+          }
+          p[a] = sa;
+          p[b] = sb;
+        }
+      }
+
+      if (bestSwap) {
+        p[bestSwap.a] = bestSwap.sb;
+        p[bestSwap.b] = bestSwap.sa;
+        loads[bestSwap.sa] += bestSwap.sctB - bestSwap.sctA;
+        loads[bestSwap.sb] += bestSwap.sctA - bestSwap.sctB;
+        continue;
+      }
+
+      // 3) Desplazamiento de cadena hacia la derecha (ej. HXW003 -> HXW004 o DEW100 -> DEW101 -> DEW 0)
+      let bestChain = null;
+      for (const sigla of unpinned) {
+        const c = bySigla.get(sigla);
+        if (!c || isCapstone(c)) continue;
+        const oldSem = p[sigla];
+        if (loads[oldSem] <= avgLoad) continue;
+
+        for (const delta of [1, 2]) {
+          const chain = new Map();
+          const queue = [[sigla, oldSem + delta]];
+          let okChain = true;
+
+          while (queue.length) {
+            const [cur, rawTgt] = queue.shift();
+            const curCourse = bySigla.get(cur);
+            if (!curCourse || pinnedSet.has(cur) || isCapstone(curCourse)) {
+              okChain = false;
+              break;
+            }
+            let tgt = rawTgt;
+            while (tgt <= endSem && !isParityCompatible(curCourse, tgt)) tgt++;
+            if (tgt > endSem || (isCivoe(curCourse) && tgt < 7)) {
+              okChain = false;
+              break;
+            }
+            if (chain.has(cur) && chain.get(cur) >= tgt) continue;
+            chain.set(cur, tgt);
+
+            for (const dep of revDeps.get(cur) || []) {
+              if (p[dep] == null) continue;
+              const depCourse = bySigla.get(dep);
+              const depSem = chain.has(dep) ? chain.get(dep) : p[dep];
+              const isCoreq = Boolean(depCourse && (depCourse.coreqs || []).includes(cur));
+              const need = isCoreq ? tgt : tgt + 1;
+              if (depSem < need) {
+                queue.push([dep, need]);
+              }
+            }
+          }
+
+          if (!okChain || chain.size <= 1) continue;
+
+          const oldVals = new Map();
+          const oldLoads = { ...loads };
+          for (const [k, v] of chain.entries()) {
+            const sct = Number(bySigla.get(k).sct) || 0;
+            oldVals.set(k, p[k]);
+            loads[p[k]] -= sct;
+            p[k] = v;
+            loads[v] += sct;
+          }
+
+          let capOk = true;
+          for (let s = startSem; s <= endSem; s++) {
+            if (loads[s] > hardCap && loads[s] > oldLoads[s]) {
+              capOk = false;
+              break;
+            }
+          }
+
+          if (capOk) {
+            const affSet = new Set(chain.keys());
+            for (const k of chain.keys()) {
+              for (const dep of revDeps.get(k) || []) {
+                if (p[dep] != null) affSet.add(dep);
+              }
+            }
+            if (isSubsetValid(p, affSet, bySigla, approvedSet, pinnedSet, preBrokenPinned, startSem, endSem)) {
+              const nc = computeBalanceCost(loads, p, unpinned, bySigla, startSem, endSem);
+              if (isCostBetter(nc, bestCost)) {
+                bestCost = nc;
+                bestChain = new Map(chain);
+              }
+            }
+          }
+
+          for (const [k, v] of oldVals.entries()) p[k] = v;
+          for (let s = startSem; s <= endSem; s++) loads[s] = oldLoads[s];
+        }
+      }
+
+      if (bestChain) {
+        for (const [k, v] of bestChain.entries()) {
+          const sct = Number(bySigla.get(k).sct) || 0;
+          loads[p[k]] -= sct;
+          p[k] = v;
+          loads[v] += sct;
+        }
+        continue;
+      }
+
+      break;
+    }
+
+    return p;
+  }
+
+  /**
+   * Optimiza la distribución de todos los ramos pendientes no fijados desde startSemester hacia adelante:
+   * 1) Encuentra la menor duración posible de carrera (T*).
+   * 2) Entre las soluciones con duración T*, elige la de carga de créditos más homogénea.
+   */
+  function optimizePlan({ courses, approvedSiglas, pinnedMap, startSemester, maxSct, baseSemesters = 12 }) {
+    const limit = Math.max(10, Math.floor(Number(maxSct) || 35));
+    const approvedSet = new Set(approvedSiglas || []);
+    const bySigla = new Map(courses.map(c => [c.sigla, c]));
+    const effectiveStart = Math.max(1, Math.floor(Number(startSemester) || 1));
+
+    const cleanPinned = {};
+    for (const [sigla, rawSem] of Object.entries(pinnedMap || {})) {
+      if (!approvedSet.has(sigla) && bySigla.has(sigla)) {
+        cleanPinned[sigla] = Math.max(1, Math.floor(Number(rawSem) || 1));
+      }
+    }
+    const pinnedSet = new Set(Object.keys(cleanPinned));
+    const prio = buildPriorityTables(courses, approvedSet);
+
+    // Fase 1: encontrar la duración mínima T*
+    const baseRun = runGreedyPass({
+      courses,
+      bySigla,
+      approvedSet,
+      pinnedMap: cleanPinned,
+      effectiveStart,
+      softCap: limit,
+      hardCap: limit,
+      prio,
+    });
+    let minEndSem = baseRun.lastUsedSem;
+
+    // Construir mapa inverso de dependientes (prereqs + coreqs) para Fase 2
+    const revDeps = new Map();
+    for (const c of courses) revDeps.set(c.sigla, new Set());
+    for (const c of courses) {
+      for (const g of c.prereqGroups || []) {
+        for (const req of g) {
+          if (revDeps.has(req)) revDeps.get(req).add(c.sigla);
+        }
+      }
+      for (const co of c.coreqs || []) {
+        if (revDeps.has(co)) revDeps.get(co).add(c.sigla);
+      }
+    }
+
+    // Generar candidatos iniciales que logren la menor duración posible T*
+    let candidates = [baseRun.placements];
+    let totalPlannedSct = 0;
+    for (const [sigla, sem] of Object.entries(baseRun.placements)) {
+      if (sem >= effectiveStart) {
+        const c = bySigla.get(sigla);
+        if (c) totalPlannedSct += Number(c.sct) || 0;
+      }
+    }
+    const numSems = Math.max(1, minEndSem - effectiveStart + 1);
+    const targetAvg = Math.ceil(totalPlannedSct / numSems);
+    let softHits = 0;
+    for (let softCap = targetAvg; softCap < limit && softHits < 3; softCap++) {
+      const cand = runGreedyPass({
+        courses,
+        bySigla,
+        approvedSet,
+        pinnedMap: cleanPinned,
+        effectiveStart,
+        softCap,
+        hardCap: limit,
+        prio,
+      });
+      if (cand.lastUsedSem < minEndSem) {
+        minEndSem = cand.lastUsedSem;
+        candidates = [cand.placements];
+        softHits = 1;
+      } else if (cand.lastUsedSem === minEndSem) {
+        candidates.push(cand.placements);
+        softHits++;
+      }
+    }
+
+    // Fase 2: homogeneizar créditos sobre cada candidato y elegir el más equilibrado
+    let bestPlacements = baseRun.placements;
+    let bestScore = null;
+
+    for (const candPlacements of candidates) {
+      const refined = refineCreditBalance({
+        initialPlacements: candPlacements,
+        courses,
+        bySigla,
+        revDeps,
+        approvedSet,
+        pinnedSet,
+        startSem: effectiveStart,
+        endSem: minEndSem,
+        hardCap: limit,
+      });
+
+      const unpinned = Object.keys(refined).filter(s => !pinnedSet.has(s) && refined[s] >= effectiveStart);
+      const loads = {};
+      for (let s = effectiveStart; s <= minEndSem; s++) loads[s] = 0;
+      for (const [sigla, sem] of Object.entries(refined)) {
+        if (sem >= effectiveStart && sem <= minEndSem) {
+          const c = bySigla.get(sigla);
+          if (c) loads[sem] += Number(c.sct) || 0;
+        }
+      }
+      const sc = computeBalanceCost(loads, refined, unpinned, bySigla, effectiveStart, minEndSem);
+      if (!bestScore || isCostBetter(sc, bestScore)) {
+        bestScore = sc;
+        bestPlacements = refined;
+      }
+    }
+
+    let lastUsedSem = effectiveStart;
+    for (const sem of Object.values(bestPlacements)) {
+      if (sem > lastUsedSem) lastUsedSem = sem;
+    }
     const highestSem = Math.max(baseSemesters, lastUsedSem);
 
     const evaluation = evaluatePlanWarnings({
       courses,
       approvedSiglas: Array.from(approvedSet),
-      placements,
+      placements: bestPlacements,
       maxSct: limit,
     });
 
     return {
-      placements,
+      placements: bestPlacements,
       totalSemesters: highestSem,
       lastUsedSemester: lastUsedSem,
       evaluation,
