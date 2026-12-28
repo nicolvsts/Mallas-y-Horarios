@@ -696,7 +696,7 @@
         active: true,
         approved: Array.from(approvedSavedSet),
         startSemester: startSem,
-        activeSem: Math.max(startSem, Number(savedPlan.activeSem || startSem) || startSem),
+        activeSem: startSem,
         maxSct: Math.max(10, Math.min(80, Number(savedPlan.maxSct) || 35)),
         placements: cleanPlacements,
         pinned: (Array.isArray(savedPlan.pinned) ? savedPlan.pinned : []).filter(
@@ -737,7 +737,7 @@
           active: true,
           approved: approvedNow,
           startSemester: effectiveStart,
-          activeSem: hasAnyPlaced ? Math.max(effectiveStart, Number(draft.activeSem) || effectiveStart) : effectiveStart,
+          activeSem: effectiveStart,
           maxSct: Math.max(10, Math.min(80, Number(draft.maxSct) || 35)),
           placements: cleanPlacements,
           pinned: cleanPinned,
@@ -806,42 +806,17 @@
     );
   }
 
-  // El slider superior define el primer semestre futuro visible (oculta semestres pasados)
+  function isStartSliderLocked() {
+    return Object.keys(customState.placements).length > 0;
+  }
+
+  // El slider superior define el primer semestre futuro visible; se bloquea en cuanto se agrega un ramo
   function setStartSemester(newStart, shouldScroll = true) {
+    if (isStartSliderLocked()) return;
     const clamped = Math.max(1, Math.min(data.totalSemesters, Math.floor(Number(newStart) || 1)));
     customState.startSemester = clamped;
     customState.activeSem = clamped;
-
-    // Devolver al cajón cualquier ramo que hubiera quedado en semestres anteriores al nuevo inicio
-    let returnedCount = 0;
-    for (const [sigla, sem] of Object.entries(customState.placements)) {
-      if (sem < clamped) {
-        delete customState.placements[sigla];
-        customState.pinned = customState.pinned.filter(s => s !== sigla);
-        returnedCount++;
-      }
-    }
-    if (returnedCount > 0) {
-      customState.hasGenerated = false;
-      customState.trayCollapsed = false;
-    }
-
     customState.totalSemesters = Math.max(data.totalSemesters, clamped);
-    lastAnimatedSiglas = new Set();
-    persistActiveDraft();
-    renderCustomMode();
-    if (shouldScroll) scrollToSemesterColumn(clamped);
-    if (returnedCount > 0) {
-      showToast(`${returnedCount} ${returnedCount === 1 ? 'ramo anterior devuelto' : 'ramos anteriores devueltos'} al cajón`);
-    }
-  }
-
-  // Hacer clic en el encabezado de una columna futura la enfoca sin ocultar columnas anteriores
-  function setActiveColumn(semNum, shouldScroll = false) {
-    const startSem = Math.max(1, customState.startSemester);
-    const endSem = getEffectiveTotalSemesters();
-    const clamped = Math.max(startSem, Math.min(endSem, Math.floor(Number(semNum) || startSem)));
-    customState.activeSem = clamped;
     lastAnimatedSiglas = new Set();
     persistActiveDraft();
     renderCustomMode();
@@ -971,7 +946,7 @@
       customState.placements = result.placements;
       customState.startSemester = effectiveStart;
       customState.totalSemesters = endSem;
-      customState.activeSem = Math.min(Math.max(customState.activeSem, effectiveStart), endSem);
+      customState.activeSem = effectiveStart;
       customState.hasGenerated = true;
       lastAnimatedSiglas = newlyPlaced;
 
@@ -994,7 +969,7 @@
     }, 520);
   }
 
-  function syncSemesterSliderScale(startSem) {
+  function syncSemesterSliderScale(startSem, locked) {
     const dotsEl = document.getElementById('semSliderDots');
     const labelsEl = document.getElementById('semSliderLabels');
     const total = data.totalSemesters;
@@ -1031,6 +1006,7 @@
     });
     labelsEl.querySelectorAll('.sem-tick-label').forEach(el => {
       el.classList.toggle('is-active', Number(el.dataset.sem) === startSem);
+      el.disabled = Boolean(locked);
     });
   }
 
@@ -1043,23 +1019,33 @@
 
     const startSem = Math.max(1, Math.min(data.totalSemesters, customState.startSemester));
     customState.startSemester = startSem;
+    customState.activeSem = startSem;
     const endSem = getEffectiveTotalSemesters();
-    if (customState.activeSem < startSem) customState.activeSem = startSem;
-    if (customState.activeSem > endSem) customState.activeSem = endSem;
+    const sliderLocked = isStartSliderLocked();
 
-    // Sincronizar slider discreto de "Próximo semestre" (I..XII)
+    // Sincronizar slider discreto de "Próximo semestre" (I..XII) y bloquearlo si ya hay ramos ubicados
+    const sliderGroup = document.getElementById('sliderControlGroup');
+    if (sliderGroup) {
+      sliderGroup.classList.toggle('is-locked', sliderLocked);
+      sliderGroup.title = sliderLocked
+        ? 'Reinicia o devuelve los ramos al cajón para cambiar el próximo semestre'
+        : '';
+    }
     const slider = document.getElementById('activeSemSlider');
     if (slider) {
       slider.min = '1';
       slider.max = String(data.totalSemesters);
       slider.value = String(startSem);
-      slider.title = `Próximo semestre: ${opt.toRoman(startSem)} (${opt.getSemesterParity(startSem)})`;
+      slider.disabled = sliderLocked;
+      slider.title = sliderLocked
+        ? 'Reinicia o devuelve los ramos al cajón para cambiar el próximo semestre'
+        : `Próximo semestre: ${opt.toRoman(startSem)} (${opt.getSemesterParity(startSem)})`;
     }
-    syncSemesterSliderScale(startSem);
+    syncSemesterSliderScale(startSem, sliderLocked);
     const prevBtn = document.getElementById('prevSemBtn');
     const nextBtn = document.getElementById('nextSemBtn');
-    if (prevBtn) prevBtn.disabled = startSem <= 1;
-    if (nextBtn) nextBtn.disabled = startSem >= data.totalSemesters;
+    if (prevBtn) prevBtn.disabled = sliderLocked || startSem <= 1;
+    if (nextBtn) nextBtn.disabled = sliderLocked || startSem >= data.totalSemesters;
 
     const sctInput = document.getElementById('maxSctInput');
     if (sctInput && document.activeElement !== sctInput) {
@@ -1210,29 +1196,26 @@
       board.appendChild(yearHeader);
     }
 
-    // Fila 2: encabezados de semestres futuros (clic enfoca esa columna para insertar ramos)
+    // Fila 2: encabezados de semestres futuros (no clickeables; la columna activa solo se elige con el slider superior)
     for (let semNum = startSem; semNum <= endSem; semNum++) {
       const colIdx = semNum - startSem + 1;
       const stat = evaluation.semesterStats[semNum];
       const plannedSct = stat ? stat.sct : 0;
       const overLimit = Boolean(stat && stat.overLimit);
-      const isActive = semNum === customState.activeSem;
+      const isActive = semNum === startSem;
 
-      const semBtn = document.createElement('button');
-      semBtn.type = 'button';
-      semBtn.className = `semester-header${isActive ? ' is-active-column' : ''}${overLimit ? ' sem-sct-over' : ''}`;
-      semBtn.title = `Insertar ramos en Semestre ${opt.toRoman(semNum)} (${opt.getSemesterParity(semNum)})`;
-      semBtn.style.gridColumn = String(colIdx);
-      semBtn.style.gridRow = '2';
-      semBtn.innerHTML = `
+      const semHead = document.createElement('div');
+      semHead.className = `semester-header is-static-header${isActive ? ' is-active-column' : ''}${overLimit ? ' sem-sct-over' : ''}`;
+      semHead.style.gridColumn = String(colIdx);
+      semHead.style.gridRow = '2';
+      semHead.innerHTML = `
         <span class="sem-roman">${opt.toRoman(semNum)}</span>
         <span class="sem-meta">
           <span class="sem-sct-val">${plannedSct} SCT</span>
           <span class="sem-parity">${opt.getSemesterParity(semNum)}</span>
         </span>
       `;
-      semBtn.addEventListener('click', () => setActiveColumn(semNum, false));
-      board.appendChild(semBtn);
+      board.appendChild(semHead);
     }
 
     // Filas 3..N: fondo vertical iluminado + tarjetas planificadas apiladas hacia arriba

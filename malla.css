@@ -1275,6 +1275,43 @@ body.custom-thinking .aura-3 {
 .toolbar-slider-group {
   flex: 1 1 340px;
   min-width: 260px;
+  transition: opacity 0.2s ease;
+}
+
+.toolbar-slider-group.is-locked {
+  opacity: 0.48;
+}
+
+.toolbar-slider-group.is-locked .sem-slider,
+.toolbar-slider-group.is-locked .sem-tick-label,
+.toolbar-slider-group.is-locked .step-btn {
+  cursor: not-allowed;
+}
+
+.toolbar-slider-group.is-locked .sem-slider::-webkit-slider-thumb {
+  background: #94a3b8;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2);
+  transform: none;
+}
+
+.toolbar-slider-group.is-locked .sem-slider::-moz-range-thumb {
+  background: #94a3b8;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2);
+  transform: none;
+}
+
+.toolbar-slider-group.is-locked .sem-tick-dot.is-active {
+  border-color: #94a3b8;
+  background: #94a3b8;
+}
+
+.toolbar-slider-group.is-locked .sem-tick-label:hover {
+  color: var(--text-muted);
+}
+
+.toolbar-slider-group.is-locked .sem-tick-label.is-active {
+  color: var(--text-sec);
+  transform: translateX(-50%);
 }
 
 .toolbar-label {
@@ -1639,6 +1676,24 @@ body.custom-thinking .aura-3 {
    =========================== */
 .malla-board.is-custom-board {
   align-items: stretch;
+}
+
+.semester-header.is-static-header {
+  cursor: default;
+}
+
+.semester-header.is-static-header:hover {
+  background: var(--sem-bg);
+  border-color: transparent;
+}
+
+.semester-header.is-static-header.is-active-column:hover {
+  background: linear-gradient(135deg, #4f46e5, #6366f1);
+  border-color: #4338ca;
+}
+
+.semester-header.is-static-header.sem-sct-over:hover {
+  border-color: #f59e0b;
 }
 
 .semester-header.is-active-column {
