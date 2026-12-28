@@ -677,21 +677,38 @@
 
   function enterCustomMode(savedPlan = null) {
     if (savedPlan) {
+      const startSem = Math.max(1, Number(savedPlan.startSemester) || 1);
+      const cleanPlacements = {};
+      const approvedSavedSet = new Set(
+        Array.isArray(savedPlan.approved)
+          ? savedPlan.approved.filter(s => bySigla.has(s))
+          : state.approved
+      );
+      for (const [s, sem] of Object.entries(savedPlan.placements || {})) {
+        const sNum = Math.max(1, Number(sem) || 1);
+        if (!approvedSavedSet.has(s) && bySigla.has(s) && sNum >= startSem) {
+          cleanPlacements[s] = sNum;
+        }
+      }
+      const maxPlaced = Object.values(cleanPlacements).reduce((m, v) => Math.max(m, v), startSem);
+      const hasGen = Boolean(savedPlan.hasGenerated || Object.keys(cleanPlacements).length);
       customState = {
         active: true,
-        approved: Array.isArray(savedPlan.approved)
-          ? savedPlan.approved.filter(s => bySigla.has(s))
-          : [...state.approved],
-        startSemester: Math.max(1, Number(savedPlan.startSemester) || 1),
-        activeSem: Math.max(1, Number(savedPlan.activeSem || savedPlan.startSemester) || 1),
+        approved: Array.from(approvedSavedSet),
+        startSemester: startSem,
+        activeSem: Math.max(startSem, Number(savedPlan.activeSem || startSem) || startSem),
         maxSct: Math.max(10, Math.min(80, Number(savedPlan.maxSct) || 35)),
-        placements: savedPlan.placements ? { ...savedPlan.placements } : {},
-        pinned: Array.isArray(savedPlan.pinned) ? [...savedPlan.pinned] : [],
-        totalSemesters: Math.max(data.totalSemesters, Number(savedPlan.totalSemesters) || data.totalSemesters),
+        placements: cleanPlacements,
+        pinned: (Array.isArray(savedPlan.pinned) ? savedPlan.pinned : []).filter(
+          s => Object.prototype.hasOwnProperty.call(cleanPlacements, s)
+        ),
+        totalSemesters: hasGen
+          ? Math.max(startSem, maxPlaced)
+          : Math.max(data.totalSemesters, Number(savedPlan.totalSemesters) || data.totalSemesters, startSem),
         currentPlanId: savedPlan.id || null,
         currentPlanName: savedPlan.name || '',
         trayCollapsed: false,
-        hasGenerated: Boolean(savedPlan.hasGenerated || Object.keys(savedPlan.placements || {}).length),
+        hasGenerated: hasGen,
       };
     } else {
       const approvedNow = [...state.approved];
@@ -699,32 +716,38 @@
       const draft = savedStore.activeDraft;
 
       if (draft && typeof draft === 'object') {
+        const defaultSem = suggestNextSemester(approvedNow);
+        const startSem = Math.max(1, Math.min(data.totalSemesters, Number(draft.startSemester) || defaultSem));
         const cleanPlacements = {};
         for (const [s, sem] of Object.entries(draft.placements || {})) {
-          if (!approvedNowSet.has(s) && bySigla.has(s)) {
-            cleanPlacements[s] = Math.max(1, Number(sem) || 1);
+          const sNum = Math.max(1, Number(sem) || 1);
+          if (!approvedNowSet.has(s) && bySigla.has(s) && sNum >= startSem) {
+            cleanPlacements[s] = sNum;
           }
         }
         const cleanPinned = (Array.isArray(draft.pinned) ? draft.pinned : []).filter(
           s => !approvedNowSet.has(s) && Object.prototype.hasOwnProperty.call(cleanPlacements, s)
         );
-        const defaultSem = suggestNextSemester(approvedNow);
         const hasAnyPlaced = Object.keys(cleanPlacements).length > 0;
-        const nextSem = hasAnyPlaced ? Math.max(1, Number(draft.activeSem) || defaultSem) : defaultSem;
+        const effectiveStart = hasAnyPlaced ? startSem : defaultSem;
+        const maxPlaced = Object.values(cleanPlacements).reduce((m, v) => Math.max(m, v), effectiveStart);
+        const hasGen = Boolean(draft.hasGenerated && hasAnyPlaced);
 
         customState = {
           active: true,
           approved: approvedNow,
-          startSemester: hasAnyPlaced ? Math.max(1, Number(draft.startSemester) || nextSem) : nextSem,
-          activeSem: nextSem,
+          startSemester: effectiveStart,
+          activeSem: hasAnyPlaced ? Math.max(effectiveStart, Number(draft.activeSem) || effectiveStart) : effectiveStart,
           maxSct: Math.max(10, Math.min(80, Number(draft.maxSct) || 35)),
           placements: cleanPlacements,
           pinned: cleanPinned,
-          totalSemesters: Math.max(data.totalSemesters, Number(draft.totalSemesters) || data.totalSemesters, nextSem),
+          totalSemesters: hasGen
+            ? Math.max(effectiveStart, maxPlaced)
+            : Math.max(data.totalSemesters, effectiveStart, maxPlaced),
           currentPlanId: draft.currentPlanId || null,
           currentPlanName: draft.currentPlanName || '',
           trayCollapsed: false,
-          hasGenerated: Boolean(draft.hasGenerated && hasAnyPlaced),
+          hasGenerated: hasGen,
         };
       } else {
         const defaultSem = suggestNextSemester(approvedNow);
@@ -736,7 +759,7 @@
           maxSct: 35,
           placements: {},
           pinned: [],
-          totalSemesters: data.totalSemesters,
+          totalSemesters: Math.max(data.totalSemesters, defaultSem),
           currentPlanId: null,
           currentPlanName: '',
           trayCollapsed: false,
@@ -765,11 +788,15 @@
   }
 
   function getEffectiveTotalSemesters() {
-    let highest = Math.max(data.totalSemesters, customState.totalSemesters, customState.activeSem);
+    const startSem = Math.max(1, customState.startSemester);
+    let maxPlaced = startSem;
     for (const sem of Object.values(customState.placements)) {
-      if (sem > highest) highest = sem;
+      if (sem > maxPlaced) maxPlaced = sem;
     }
-    return highest;
+    if (customState.hasGenerated && getTrayCourses().length === 0) {
+      return Math.max(startSem, customState.activeSem, maxPlaced);
+    }
+    return Math.max(data.totalSemesters, customState.totalSemesters, startSem, customState.activeSem, maxPlaced);
   }
 
   function getTrayCourses() {
@@ -779,33 +806,46 @@
     );
   }
 
-  function setActiveSem(newSem, shouldScroll = true) {
-    const maxCols = getEffectiveTotalSemesters();
-    const clamped = Math.max(1, Math.min(maxCols, Math.floor(Number(newSem) || 1)));
+  // El slider superior define el primer semestre futuro visible (oculta semestres pasados)
+  function setStartSemester(newStart, shouldScroll = true) {
+    const clamped = Math.max(1, Math.min(data.totalSemesters, Math.floor(Number(newStart) || 1)));
+    customState.startSemester = clamped;
     customState.activeSem = clamped;
 
-    // Si todavía no hay ramos ubicados, el semestre seleccionado es el inicio del optimizador
-    const placedSems = Object.values(customState.placements);
-    if (!placedSems.length) {
-      customState.startSemester = clamped;
-    } else {
-      customState.startSemester = Math.min(clamped, ...placedSems);
+    // Devolver al cajón cualquier ramo que hubiera quedado en semestres anteriores al nuevo inicio
+    let returnedCount = 0;
+    for (const [sigla, sem] of Object.entries(customState.placements)) {
+      if (sem < clamped) {
+        delete customState.placements[sigla];
+        customState.pinned = customState.pinned.filter(s => s !== sigla);
+        returnedCount++;
+      }
+    }
+    if (returnedCount > 0) {
+      customState.hasGenerated = false;
+      customState.trayCollapsed = false;
     }
 
+    customState.totalSemesters = Math.max(data.totalSemesters, clamped);
     lastAnimatedSiglas = new Set();
     persistActiveDraft();
     renderCustomMode();
     if (shouldScroll) scrollToSemesterColumn(clamped);
+    if (returnedCount > 0) {
+      showToast(`${returnedCount} ${returnedCount === 1 ? 'ramo anterior devuelto' : 'ramos anteriores devueltos'} al cajón`);
+    }
   }
 
-  function addExtraSemesterColumn() {
-    const nextTotal = getEffectiveTotalSemesters() + 1;
-    customState.totalSemesters = nextTotal;
-    customState.activeSem = nextTotal;
+  // Hacer clic en el encabezado de una columna futura la enfoca sin ocultar columnas anteriores
+  function setActiveColumn(semNum, shouldScroll = false) {
+    const startSem = Math.max(1, customState.startSemester);
+    const endSem = getEffectiveTotalSemesters();
+    const clamped = Math.max(startSem, Math.min(endSem, Math.floor(Number(semNum) || startSem)));
+    customState.activeSem = clamped;
+    lastAnimatedSiglas = new Set();
     persistActiveDraft();
     renderCustomMode();
-    scrollToSemesterColumn(nextTotal);
-    showToast(`Semestre ${opt.toRoman(nextTotal)} agregado`);
+    if (shouldScroll) scrollToSemesterColumn(clamped);
   }
 
   function scrollToSemesterColumn(semNum) {
@@ -822,15 +862,12 @@
     const approvedSet = new Set(customState.approved);
     if (approvedSet.has(sigla) || !bySigla.has(sigla)) return;
 
-    const sem = Math.max(1, Math.floor(Number(targetSem) || customState.activeSem));
+    const sem = Math.max(customState.startSemester, Math.floor(Number(targetSem) || customState.activeSem));
     customState.placements[sigla] = sem;
     if (!customState.pinned.includes(sigla)) {
       customState.pinned.push(sigla);
     }
     if (sem > customState.totalSemesters) customState.totalSemesters = sem;
-
-    const allPlacedSems = Object.values(customState.placements);
-    customState.startSemester = Math.min(customState.activeSem, ...allPlacedSems);
 
     lastAnimatedSiglas = new Set([sigla]);
     persistActiveDraft();
@@ -847,7 +884,7 @@
     const semStat = evalRes.semesterStats[sem];
     const alerts = cWarns.map(w => w.text);
     if (semStat && semStat.overLimit) {
-      alerts.push(`Semestre ${opt.toRoman(sem)} supera el tope (${semStat.sct}/${customState.maxSct} SCT)`);
+      alerts.push(`Semestre ${opt.toRoman(sem)} supera el máximo (${semStat.sct}/${customState.maxSct} SCT)`);
     }
     if (alerts.length) {
       showToast(`Aviso: ${alerts[0]}`);
@@ -859,7 +896,7 @@
     customState.pinned = customState.pinned.filter(s => s !== sigla);
     if (Object.keys(customState.placements).length === 0) {
       customState.hasGenerated = false;
-      customState.startSemester = customState.activeSem;
+      customState.activeSem = customState.startSemester;
     }
     if (customState.trayCollapsed) {
       customState.trayCollapsed = false;
@@ -877,8 +914,8 @@
     }
     customState.placements = {};
     customState.pinned = [];
-    customState.totalSemesters = Math.max(data.totalSemesters, customState.activeSem);
-    customState.startSemester = customState.activeSem;
+    customState.totalSemesters = Math.max(data.totalSemesters, customState.startSemester);
+    customState.activeSem = customState.startSemester;
     customState.hasGenerated = false;
     customState.trayCollapsed = false;
     lastAnimatedSiglas = new Set();
@@ -902,19 +939,15 @@
     if (genBtn) genBtn.disabled = true;
     document.body.classList.add('custom-thinking');
 
-    // Construir mapa solo con los ramos fijados manualmente
+    const effectiveStart = Math.max(1, customState.startSemester);
+
+    // Construir mapa solo con los ramos fijados manualmente desde el semestre de inicio en adelante
     const pinnedMap = {};
-    const pinnedSems = [];
     for (const s of customState.pinned) {
-      if (!approvedSet.has(s) && customState.placements[s]) {
+      if (!approvedSet.has(s) && customState.placements[s] >= effectiveStart) {
         pinnedMap[s] = customState.placements[s];
-        pinnedSems.push(customState.placements[s]);
       }
     }
-
-    const effectiveStart = pinnedSems.length
-      ? Math.min(customState.activeSem, ...pinnedSems)
-      : customState.activeSem;
 
     setTimeout(() => {
       const result = opt.optimizePlan({
@@ -934,9 +967,11 @@
         }
       }
 
+      const endSem = Math.max(effectiveStart, result.lastUsedSemester || result.totalSemesters);
       customState.placements = result.placements;
       customState.startSemester = effectiveStart;
-      customState.totalSemesters = result.totalSemesters;
+      customState.totalSemesters = endSem;
+      customState.activeSem = Math.min(Math.max(customState.activeSem, effectiveStart), endSem);
       customState.hasGenerated = true;
       lastAnimatedSiglas = newlyPlaced;
 
@@ -952,13 +987,9 @@
       persistActiveDraft();
       renderCustomMode();
 
-      let maxPlacedSem = effectiveStart;
-      for (const sem of Object.values(result.placements)) {
-        if (sem > maxPlacedSem) maxPlacedSem = sem;
-      }
-      const spanSems = maxPlacedSem - effectiveStart + 1;
+      const spanSems = endSem - effectiveStart + 1;
       showToast(
-        `Malla generada: ${spanSems} ${spanSems === 1 ? 'semestre' : 'semestres'} (egreso en Semestre ${opt.toRoman(maxPlacedSem)})`
+        `Malla generada: ${spanSems} ${spanSems === 1 ? 'semestre' : 'semestres'} (Sem. ${opt.toRoman(effectiveStart)} a ${opt.toRoman(endSem)})`
       );
     }, 520);
   }
@@ -970,25 +1001,24 @@
     syncModeVisibility();
     syncSavedBadges();
 
-    const totalSemesters = getEffectiveTotalSemesters();
-    if (customState.activeSem > totalSemesters) customState.activeSem = totalSemesters;
+    const startSem = Math.max(1, Math.min(data.totalSemesters, customState.startSemester));
+    customState.startSemester = startSem;
+    const endSem = getEffectiveTotalSemesters();
+    if (customState.activeSem < startSem) customState.activeSem = startSem;
+    if (customState.activeSem > endSem) customState.activeSem = endSem;
 
-    // Sincronizar toolbar superior
+    // Sincronizar slider de "Próximo semestre" (1..12)
     const slider = document.getElementById('activeSemSlider');
     if (slider) {
-      slider.max = String(totalSemesters);
-      slider.value = String(customState.activeSem);
+      slider.min = '1';
+      slider.max = String(data.totalSemesters);
+      slider.value = String(startSem);
+      slider.title = `Próximo semestre: ${opt.toRoman(startSem)} (${opt.getSemesterParity(startSem)})`;
     }
     const prevBtn = document.getElementById('prevSemBtn');
     const nextBtn = document.getElementById('nextSemBtn');
-    if (prevBtn) prevBtn.disabled = customState.activeSem <= 1;
-    if (nextBtn) nextBtn.disabled = customState.activeSem >= totalSemesters;
-
-    const semLabelText = `Semestre ${opt.toRoman(customState.activeSem)} · ${opt.getSemesterParity(customState.activeSem)}`;
-    const activeSemLabel = document.getElementById('activeSemLabel');
-    if (activeSemLabel) activeSemLabel.textContent = semLabelText;
-    const trayTarget = document.getElementById('trayTargetPill');
-    if (trayTarget) trayTarget.textContent = `Insertando en ${semLabelText}`;
+    if (prevBtn) prevBtn.disabled = startSem <= 1;
+    if (nextBtn) nextBtn.disabled = startSem >= data.totalSemesters;
 
     const sctInput = document.getElementById('maxSctInput');
     if (sctInput && document.activeElement !== sctInput) {
@@ -1003,7 +1033,7 @@
     });
 
     renderCustomNotices(evaluation);
-    renderCustomBoard(totalSemesters, evaluation);
+    renderCustomBoard(startSem, endSem, evaluation);
     renderPendingTray();
   }
 
@@ -1086,60 +1116,62 @@
     container.innerHTML = htmlParts.join('');
   }
 
-  function renderCustomBoard(totalSemesters, evaluation) {
+  function renderCustomBoard(startSem, endSem, evaluation) {
     const board = document.getElementById('mallaBoard');
     board.classList.add('is-custom-board');
     board.innerHTML = '';
 
-    const totalYears = Math.ceil(totalSemesters / 2);
+    const visibleCount = Math.max(1, endSem - startSem + 1);
     const approvedSet = new Set(customState.approved);
     const pinnedSet = new Set(customState.pinned);
 
-    // Agrupar aprobados (en su columna original) y planificados (en su columna asignada)
-    const approvedByCol = new Map();
+    // Solo mostrar ramos planificados en los semestres futuros (startSem .. endSem)
     const plannedByCol = new Map();
-    for (let s = 1; s <= totalSemesters; s++) {
-      approvedByCol.set(s, []);
+    for (let s = startSem; s <= endSem; s++) {
       plannedByCol.set(s, []);
     }
 
     for (const c of data.courses) {
-      if (approvedSet.has(c.sigla)) {
-        const colList = approvedByCol.get(c.semester);
-        if (colList) colList.push(c);
-      } else if (Object.prototype.hasOwnProperty.call(customState.placements, c.sigla)) {
+      if (approvedSet.has(c.sigla)) continue;
+      if (Object.prototype.hasOwnProperty.call(customState.placements, c.sigla)) {
         const targetCol = customState.placements[c.sigla];
-        if (!plannedByCol.has(targetCol)) plannedByCol.set(targetCol, []);
-        plannedByCol.get(targetCol).push(c);
+        if (targetCol >= startSem && targetCol <= endSem) {
+          plannedByCol.get(targetCol).push(c);
+        }
       }
     }
 
-    // Calcular filas necesarias para usar exactamente el mismo grid uniforme que la malla normal
+    // Misma grilla uniforme que la malla normal (todas las tarjetas con idéntico ancho y alto)
     let maxCardsInCol = 0;
-    for (let s = 1; s <= totalSemesters; s++) {
-      const count = (approvedByCol.get(s) || []).length + (plannedByCol.get(s) || []).length;
+    for (let s = startSem; s <= endSem; s++) {
+      const count = (plannedByCol.get(s) || []).length;
       if (count > maxCardsInCol) maxCardsInCol = count;
     }
     const gridDataRows = Math.max(4, maxCardsInCol);
     const minRowH = Math.max(120, cachedUniformCardHeight);
 
-    board.style.gridTemplateColumns = `repeat(${totalSemesters}, var(--card-width))`;
+    board.style.gridTemplateColumns = `repeat(${visibleCount}, var(--card-width))`;
     board.style.gridTemplateRows = `auto auto repeat(${gridDataRows}, minmax(${minRowH}px, 1fr))`;
 
-    // Fila 1: encabezados de años (extensible automáticamente a Año 7, Año 8, ...)
-    for (let y = 1; y <= totalYears; y++) {
-      const startCol = (y - 1) * 2 + 1;
-      const spanCols = Math.min(2, totalSemesters - startCol + 1);
+    // Fila 1: encabezados de años correspondientes a los semestres futuros visibles
+    const firstYear = Math.ceil(startSem / 2);
+    const lastYear = Math.ceil(endSem / 2);
+    for (let y = firstYear; y <= lastYear; y++) {
+      const yearFirstSem = Math.max(startSem, (y - 1) * 2 + 1);
+      const yearLastSem = Math.min(endSem, y * 2);
+      const gridStart = yearFirstSem - startSem + 1;
+      const gridSpan = yearLastSem - yearFirstSem + 1;
       const yearHeader = document.createElement('div');
       yearHeader.className = 'year-header';
       yearHeader.textContent = `Año ${y}`;
-      yearHeader.style.gridColumn = `${startCol} / span ${spanCols}`;
+      yearHeader.style.gridColumn = `${gridStart} / span ${gridSpan}`;
       yearHeader.style.gridRow = '1';
       board.appendChild(yearHeader);
     }
 
-    // Fila 2: encabezados de semestres clickeables para mover la barra
-    for (let semNum = 1; semNum <= totalSemesters; semNum++) {
+    // Fila 2: encabezados de semestres futuros (clic enfoca esa columna para insertar ramos)
+    for (let semNum = startSem; semNum <= endSem; semNum++) {
+      const colIdx = semNum - startSem + 1;
       const stat = evaluation.semesterStats[semNum];
       const plannedSct = stat ? stat.sct : 0;
       const overLimit = Boolean(stat && stat.overLimit);
@@ -1148,8 +1180,8 @@
       const semBtn = document.createElement('button');
       semBtn.type = 'button';
       semBtn.className = `semester-header${isActive ? ' is-active-column' : ''}${overLimit ? ' sem-sct-over' : ''}`;
-      semBtn.title = `Seleccionar Semestre ${opt.toRoman(semNum)} (${opt.getSemesterParity(semNum)})`;
-      semBtn.style.gridColumn = String(semNum);
+      semBtn.title = `Insertar ramos en Semestre ${opt.toRoman(semNum)} (${opt.getSemesterParity(semNum)})`;
+      semBtn.style.gridColumn = String(colIdx);
       semBtn.style.gridRow = '2';
       semBtn.innerHTML = `
         <span class="sem-roman">${opt.toRoman(semNum)}</span>
@@ -1158,27 +1190,25 @@
           <span class="sem-parity">${opt.getSemesterParity(semNum)}</span>
         </span>
       `;
-      semBtn.addEventListener('click', () => setActiveSem(semNum, false));
+      semBtn.addEventListener('click', () => setActiveColumn(semNum, false));
       board.appendChild(semBtn);
     }
 
-    // Filas 3..N: fondo vertical iluminado + tarjetas apiladas arriba con tamaño 100% uniforme
+    // Filas 3..N: fondo vertical iluminado + tarjetas planificadas apiladas hacia arriba
     let flyIdx = 0;
     const completedCumulative = new Set(approvedSet);
 
-    for (let semNum = 1; semNum <= totalSemesters; semNum++) {
-      const appList = (approvedByCol.get(semNum) || []).sort((a, b) => (a.row || 99) - (b.row || 99) || a.num - b.num);
+    for (let semNum = startSem; semNum <= endSem; semNum++) {
+      const colIdx = semNum - startSem + 1;
       const planList = (plannedByCol.get(semNum) || []).sort((a, b) => a.semester - b.semester || a.num - b.num);
       const isActive = semNum === customState.activeSem;
-      const isPast = semNum < customState.startSemester && planList.length === 0;
 
-      // Fondo vertical de la columna (destaca toda la columna sin alterar el ancho de las tarjetas)
       const colBg = document.createElement('div');
-      colBg.className = `custom-col-bg${isActive ? ' is-active-column' : ''}${isPast ? ' is-past-col' : ''}`;
+      colBg.className = `custom-col-bg${isActive ? ' is-active-column' : ''}`;
       colBg.dataset.sem = String(semNum);
-      colBg.style.gridColumn = String(semNum);
+      colBg.style.gridColumn = String(colIdx);
       colBg.style.gridRow = `3 / span ${gridDataRows}`;
-      if (!appList.length && !planList.length && isActive) {
+      if (!planList.length && isActive) {
         const emptyHint = document.createElement('div');
         emptyHint.className = 'custom-col-empty';
         emptyHint.textContent = 'Haz clic en un ramo del cajón para añadirlo aquí';
@@ -1186,52 +1216,7 @@
       }
       board.appendChild(colBg);
 
-      let rowOffset = 0;
-
-      // 1. Ramos aprobados (apilados desde arriba, mismo tamaño uniforme)
-      for (const course of appList) {
-        const cat = data.categories[course.category];
-        const card = document.createElement('div');
-        card.className = 'course-card state-approved is-custom-approved';
-        card.dataset.sigla = course.sigla;
-        card.style.setProperty('--cat-color', cat ? cat.color : '#3584cc');
-        card.style.gridColumn = String(semNum);
-        card.style.gridRow = String(rowOffset + 3);
-        rowOffset++;
-
-        const dictadoClass = ['Impar', 'Par', 'Ambos'].includes(course.dictado)
-          ? `dictado-${course.dictado}`
-          : '';
-        card.innerHTML = `
-          <div class="card-head">
-            <span class="card-sigla">${escapeHtml(course.sigla)}</span>
-            <span class="card-head-right">
-              <span class="card-num">${course.num}</span>
-              <button type="button" class="card-info-btn" title="Ver programa y requisitos" aria-label="Información de ${escapeHtml(course.name)}">i</button>
-            </span>
-          </div>
-          <div class="card-body">
-            <div class="card-name">${escapeHtml(course.name)}</div>
-            <span class="dictado-badge ${dictadoClass}">${escapeHtml(shortDictadoLabel(course.dictado))}</span>
-          </div>
-          <div class="card-foot">
-            <div class="prereq-dots">${buildPrereqDotsHtml(course, approvedSet)}</div>
-            <span class="credit-box" title="Créditos SCT">${course.sct}</span>
-          </div>
-          <svg class="approved-slash" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-            <line x1="0" y1="100" x2="100" y2="0" class="slash-shadow" vector-effect="non-scaling-stroke" />
-            <line x1="0" y1="100" x2="100" y2="0" class="slash-line" vector-effect="non-scaling-stroke" />
-          </svg>
-        `;
-        card.querySelector('.card-info-btn').addEventListener('click', e => {
-          e.stopPropagation();
-          openDetailModal(course);
-        });
-        board.appendChild(card);
-      }
-
-      // 2. Ramos planificados (apilados justo debajo, mismo tamaño uniforme)
-      for (const course of planList) {
+      planList.forEach((course, rowOffset) => {
         const cat = data.categories[course.category];
         const warns = evaluation.courseWarnings[course.sigla] || [];
         const isPinned = pinnedSet.has(course.sigla);
@@ -1248,9 +1233,8 @@
         }
         card.dataset.sigla = course.sigla;
         card.style.setProperty('--cat-color', cat ? cat.color : '#3584cc');
-        card.style.gridColumn = String(semNum);
+        card.style.gridColumn = String(colIdx);
         card.style.gridRow = String(rowOffset + 3);
-        rowOffset++;
 
         card.setAttribute('role', 'button');
         card.setAttribute('tabindex', '0');
@@ -1299,7 +1283,7 @@
         card.addEventListener('mouseleave', clearRelations);
 
         board.appendChild(card);
-      }
+      });
 
       for (const c of planList) completedCumulative.add(c.sigla);
     }
@@ -1429,9 +1413,10 @@
 
     const grid = document.getElementById('moveCourseSemGrid');
     grid.innerHTML = '';
-    const totalCols = getEffectiveTotalSemesters();
+    const startSem = Math.max(1, customState.startSemester);
+    const endSem = getEffectiveTotalSemesters();
 
-    for (let s = 1; s <= totalCols; s++) {
+    for (let s = startSem; s <= endSem; s++) {
       const btn = document.createElement('button');
       btn.type = 'button';
       const mismatch = !opt.isParityCompatible(course, s);
@@ -1443,17 +1428,6 @@
       });
       grid.appendChild(btn);
     }
-
-    const addBtn = document.createElement('button');
-    addBtn.type = 'button';
-    addBtn.className = 'move-sem-btn';
-    addBtn.innerHTML = `+ ${opt.toRoman(totalCols + 1)}<span>Nuevo</span>`;
-    addBtn.addEventListener('click', () => {
-      customState.totalSemesters = totalCols + 1;
-      placeCourseManually(sigla, totalCols + 1);
-      closeMoveCourseModal();
-    });
-    grid.appendChild(addBtn);
 
     const pinBtn = document.getElementById('togglePinCourseBtn');
     pinBtn.textContent = isPinned ? 'Soltar fijación (★)' : 'Fijar en este semestre';
@@ -1521,14 +1495,16 @@
     for (const plan of sorted) {
       const isCurrent = customState.active && customState.currentPlanId === plan.id;
       const placedCount = Object.keys(plan.placements || {}).length;
-      const totalSems = Math.max(data.totalSemesters, Number(plan.totalSemesters) || data.totalSemesters);
+      const startS = Math.max(1, Number(plan.startSemester) || 1);
+      const endS = Math.max(startS, Number(plan.totalSemesters) || startS);
+      const spanS = endS - startS + 1;
 
       const row = document.createElement('div');
       row.className = `saved-plan-item${isCurrent ? ' is-active' : ''}`;
       row.innerHTML = `
         <div class="saved-plan-info">
           <div class="saved-plan-name">${escapeHtml(plan.name)}</div>
-          <div class="saved-plan-meta">${totalSems} sem. · Tope ${plan.maxSct || 35} SCT · ${placedCount} ramos · ${escapeHtml(formatDateShort(plan.updatedAt))}</div>
+          <div class="saved-plan-meta">Sem. ${opt.toRoman(startS)}–${opt.toRoman(endS)} (${spanS} sem.) · Máx. ${plan.maxSct || 35} SCT · ${placedCount} ramos · ${escapeHtml(formatDateShort(plan.updatedAt))}</div>
         </div>
         <div class="saved-plan-btns">
           <button type="button" class="saved-mini-btn saved-mini-btn-primary open-plan-btn">Abrir</button>
@@ -1666,9 +1642,11 @@
       return null;
     }
 
-    const totalSems = getEffectiveTotalSemesters();
-    const boardNaturalW = totalSems * 150 + 16;
-    const exportWidth = Math.max(960, boardNaturalW + 48);
+    const startSem = Math.max(1, customState.startSemester);
+    const endSem = getEffectiveTotalSemesters();
+    const visibleCols = Math.max(1, endSem - startSem + 1);
+    const boardNaturalW = visibleCols * 150 + 16;
+    const exportWidth = Math.max(760, boardNaturalW + 48);
 
     const wrapper = document.createElement('div');
     wrapper.style.position = 'fixed';
@@ -1695,7 +1673,7 @@
     headerDiv.innerHTML = `
       <div>
         <div style="font-family:'Plus Jakarta Sans','Inter',sans-serif;font-size:20px;font-weight:800;color:#1b202b;">Malla personalizada — ${escapeHtml(planLabel)}</div>
-        <div style="font-size:12.5px;color:#5a6375;margin-top:2px;">${escapeHtml(data.career)} · ${escapeHtml(data.plan)} · Tope ${customState.maxSct} SCT · ${totalSems} semestres</div>
+        <div style="font-size:12.5px;color:#5a6375;margin-top:2px;">${escapeHtml(data.career)} · ${escapeHtml(data.plan)} · Máx. ${customState.maxSct} SCT · Sem. ${opt.toRoman(startSem)} a ${opt.toRoman(endSem)} (${visibleCols} ${visibleCols === 1 ? 'semestre' : 'semestres'})</div>
       </div>
       <div style="font-size:12px;font-weight:700;color:#4338ca;background:#eef2ff;padding:5px 11px;border-radius:999px;">
         ${customState.approved.length} aprobados · ${plannedCount} planificados
@@ -1919,10 +1897,9 @@
     });
 
     // Barra de controles personalizados
-    on('activeSemSlider', 'input', e => setActiveSem(e.target.value, true));
-    on('prevSemBtn', 'click', () => setActiveSem(customState.activeSem - 1, true));
-    on('nextSemBtn', 'click', () => setActiveSem(customState.activeSem + 1, true));
-    on('addSemColBtn', 'click', addExtraSemesterColumn);
+    on('activeSemSlider', 'input', e => setStartSemester(e.target.value, true));
+    on('prevSemBtn', 'click', () => setStartSemester(customState.startSemester - 1, true));
+    on('nextSemBtn', 'click', () => setStartSemester(customState.startSemester + 1, true));
 
     on('maxSctInput', 'input', e => {
       const raw = parseInt(e.target.value, 10);

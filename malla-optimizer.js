@@ -154,7 +154,7 @@
       if (st && st.overLimit) {
         semesterWarnings.push({
           sem,
-          text: `Semestre ${toRoman(sem)}: ${st.sct} / ${limit} SCT (+${st.diff} SCT sobre el tope)`,
+          text: `Semestre ${toRoman(sem)}: ${st.sct} / ${limit} SCT (+${st.diff} SCT sobre el máximo)`,
         });
       }
     }
@@ -422,18 +422,19 @@
     }
 
     // Seguridad extrema: si quedara algún ramo imposible por datos inconsistentes, colocarlo al final
-    let highestSem = Math.max(baseSemesters, effectiveStart);
+    let lastUsedSem = effectiveStart;
     for (const sem of Object.values(placements)) {
-      if (sem > highestSem) highestSem = sem;
+      if (sem > lastUsedSem) lastUsedSem = sem;
     }
     const leftovers = [...remainingRegular, ...remainingCapstones];
     if (leftovers.length) {
-      let fallbackSem = highestSem + 1;
+      const fallbackSem = lastUsedSem + 1;
       for (const sigla of leftovers) {
         placements[sigla] = fallbackSem;
       }
-      highestSem = fallbackSem;
+      lastUsedSem = fallbackSem;
     }
+    const highestSem = Math.max(baseSemesters, lastUsedSem);
 
     const evaluation = evaluatePlanWarnings({
       courses,
@@ -445,6 +446,7 @@
     return {
       placements,
       totalSemesters: highestSem,
+      lastUsedSemester: lastUsedSem,
       evaluation,
     };
   }
