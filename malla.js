@@ -656,7 +656,6 @@
     document.getElementById('customGuideHint').hidden = !active;
     document.getElementById('pendingTray').hidden = !active || generated;
 
-    document.getElementById('normalStateLegend').hidden = active;
     document.getElementById('normalStatsPanel').hidden = active;
     document.getElementById('normalFooterActions').hidden = active;
 
