@@ -167,12 +167,28 @@
     btn.setAttribute('aria-expanded', String(open));
   }
 
-  function syncEnterCustomButton() {
-    const enterBtn = document.getElementById('enterCustomModeBtn');
-    if (enterBtn) {
+  function syncCustomModeToggleButton() {
+    const btn = document.getElementById('customModeToggleBtn');
+    const sparkle = document.getElementById('modeIconSparkle');
+    const grid = document.getElementById('modeIconGrid');
+    const label = document.getElementById('customModeToggleLabel');
+    if (!btn) return;
+
+    if (customState.active) {
+      btn.disabled = false;
+      btn.setAttribute('aria-disabled', 'false');
+      btn.classList.add('is-original-mode');
+      if (sparkle) sparkle.hidden = true;
+      if (grid) grid.hidden = false;
+      if (label) label.textContent = 'Malla original';
+    } else {
       const noApproved = state.approved.length === 0;
-      enterBtn.disabled = noApproved;
-      enterBtn.setAttribute('aria-disabled', String(noApproved));
+      btn.disabled = noApproved;
+      btn.setAttribute('aria-disabled', String(noApproved));
+      btn.classList.remove('is-original-mode');
+      if (sparkle) sparkle.hidden = false;
+      if (grid) grid.hidden = true;
+      if (label) label.textContent = 'Malla personalizada';
     }
   }
 
@@ -422,7 +438,7 @@
   }
 
   function render(animateNewlyUnlocked = false) {
-    syncEnterCustomButton();
+    syncCustomModeToggleButton();
     if (customState.active) {
       renderCustomMode();
       return;
@@ -621,8 +637,6 @@
     document.body.classList.toggle('plan-generated', generated);
     document.body.classList.toggle('tray-collapsed', active && !generated && customState.trayCollapsed);
 
-    document.getElementById('normalTopbarActions').hidden = active;
-    document.getElementById('customTopbarActions').hidden = !active;
     document.getElementById('customToolbar').hidden = !active;
     document.getElementById('customGuideHint').hidden = !active;
     document.getElementById('pendingTray').hidden = !active || generated;
@@ -632,8 +646,9 @@
 
     if (!active) {
       document.getElementById('customNotices').hidden = true;
-      setExportPopoverOpen(false);
     }
+    setExportPopoverOpen(false);
+    syncCustomModeToggleButton();
 
     const titleEl = document.getElementById('careerTitle');
     if (titleEl) {
@@ -959,7 +974,6 @@
      =========================== */
   function renderCustomMode() {
     syncModeVisibility();
-    syncEnterCustomButton();
 
     const startSem = Math.max(1, Math.min(data.totalSemesters, customState.startSemester));
     customState.startSemester = startSem;
@@ -1461,10 +1475,39 @@
       return null;
     }
 
-    const startSem = Math.max(1, customState.startSemester);
-    const endSem = getEffectiveTotalSemesters();
-    const visibleCols = Math.max(1, endSem - startSem + 1);
-    const boardNaturalW = visibleCols * 150 + 16;
+    const isCustom = customState.active;
+    let visibleCols = data.totalSemesters;
+    let exportTitle = `Malla Interactiva — ${data.career} (${data.plan})`;
+    let exportSubtitle = `${data.campus} · ${state.creditSystem === 'usm' ? 'Créditos UTFSM' : 'Créditos SCT'}`;
+    let exportBadge = '';
+    let filename = 'malla-interactiva.png';
+
+    if (isCustom) {
+      const startSem = Math.max(1, customState.startSemester);
+      const endSem = getEffectiveTotalSemesters();
+      visibleCols = Math.max(1, endSem - startSem + 1);
+      const plannedCount = Object.keys(customState.placements).length;
+      exportTitle = `Malla personalizada — ${data.career} (${data.plan})`;
+      exportSubtitle = `${data.career} · ${data.plan} · Máx. ${customState.maxSct} SCT · Sem. ${opt.toRoman(startSem)} a ${opt.toRoman(endSem)} (${visibleCols} ${visibleCols === 1 ? 'semestre' : 'semestres'})`;
+      exportBadge = `${customState.approved.length} aprobados · ${plannedCount} planificados`;
+      filename = 'malla-personalizada.png';
+    } else {
+      const approvedSet = getApprovedSet();
+      const totalCourses = data.courses.length;
+      const approvedCount = approvedSet.size;
+      const pct = Math.round((approvedCount / totalCourses) * 100);
+      const isUsm = state.creditSystem === 'usm';
+      let totalCr = 0;
+      let approvedCr = 0;
+      for (const c of data.courses) {
+        const v = isUsm ? (c.usm || 0) : c.sct;
+        totalCr += v;
+        if (approvedSet.has(c.sigla)) approvedCr += v;
+      }
+      exportBadge = `${approvedCount}/${totalCourses} ramos (${pct}%) · ${approvedCr}/${totalCr} ${isUsm ? 'USM' : 'SCT'}`;
+    }
+
+    const boardNaturalW = visibleCols * 150 + 32;
     const exportWidth = Math.max(760, boardNaturalW + 48);
 
     const wrapper = document.createElement('div');
@@ -1483,19 +1526,18 @@
     headerDiv.style.display = 'flex';
     headerDiv.style.alignItems = 'baseline';
     headerDiv.style.justifyContent = 'space-between';
+    headerDiv.style.gap = '12px';
     headerDiv.style.marginBottom = '14px';
     headerDiv.style.paddingBottom = '10px';
     headerDiv.style.borderBottom = '1px solid #dfe3ec';
 
-    const planLabel = `${data.career} (${data.plan})`;
-    const plannedCount = Object.keys(customState.placements).length;
     headerDiv.innerHTML = `
       <div>
-        <div style="font-family:'Plus Jakarta Sans','Inter',sans-serif;font-size:20px;font-weight:800;color:#1b202b;">Malla personalizada — ${escapeHtml(planLabel)}</div>
-        <div style="font-size:12.5px;color:#5a6375;margin-top:2px;">${escapeHtml(data.career)} · ${escapeHtml(data.plan)} · Máx. ${customState.maxSct} SCT · Sem. ${opt.toRoman(startSem)} a ${opt.toRoman(endSem)} (${visibleCols} ${visibleCols === 1 ? 'semestre' : 'semestres'})</div>
+        <div style="font-family:'Plus Jakarta Sans','Inter',sans-serif;font-size:20px;font-weight:800;color:#1b202b;">${escapeHtml(exportTitle)}</div>
+        <div style="font-size:12.5px;color:#5a6375;margin-top:2px;">${escapeHtml(exportSubtitle)}</div>
       </div>
-      <div style="font-size:12px;font-weight:700;color:#4338ca;background:#eef2ff;padding:5px 11px;border-radius:999px;">
-        ${customState.approved.length} aprobados · ${plannedCount} planificados
+      <div style="font-size:12px;font-weight:700;color:#4338ca;background:#eef2ff;padding:5px 11px;border-radius:999px;white-space:nowrap;">
+        ${escapeHtml(exportBadge)}
       </div>
     `;
     wrapper.appendChild(headerDiv);
@@ -1504,11 +1546,36 @@
     boardClone.removeAttribute('id');
     boardClone.style.margin = '0 auto';
     boardClone.querySelectorAll('.is-active-column').forEach(el => el.classList.remove('is-active-column'));
-    boardClone.querySelectorAll('.card-fly-in').forEach(el => {
-      el.classList.remove('card-fly-in');
+    boardClone.querySelectorAll('.card-fly-in, .just-unlocked').forEach(el => {
+      el.classList.remove('card-fly-in', 'just-unlocked');
       el.style.animation = 'none';
     });
     boardClone.querySelectorAll('.custom-col-empty').forEach(el => el.remove());
+
+    // Fijar dimensiones explícitas en SVG de tachado rojo para renderizado nítido en html2canvas
+    const liveCard = board.querySelector('.course-card');
+    const cardRect = liveCard ? liveCard.getBoundingClientRect() : { width: 142, height: 148 };
+    const svgW = Math.round(cardRect.width) || 142;
+    const svgH = Math.round(cardRect.height) || 148;
+    boardClone.querySelectorAll('.approved-slash').forEach(svg => {
+      svg.setAttribute('width', String(svgW));
+      svg.setAttribute('height', String(svgH));
+      svg.setAttribute('viewBox', `0 0 ${svgW} ${svgH}`);
+      svg.querySelectorAll('line').forEach(line => {
+        line.setAttribute('x1', '0');
+        line.setAttribute('y1', String(svgH));
+        line.setAttribute('x2', String(svgW));
+        line.setAttribute('y2', '0');
+        if (line.classList.contains('slash-shadow')) {
+          line.setAttribute('stroke', 'rgba(255, 255, 255, 0.55)');
+          line.setAttribute('stroke-width', '7');
+        } else {
+          line.setAttribute('stroke', '#dc2626');
+          line.setAttribute('stroke-width', '4.5');
+        }
+      });
+    });
+
     wrapper.appendChild(boardClone);
 
     if (legend) {
@@ -1523,8 +1590,8 @@
     document.body.appendChild(wrapper);
 
     try {
-      // Limitar escala para que el canvas no exceda el límite de memoria en móviles con 14+ columnas
-      const scale = exportWidth > 2200 ? 1.5 : 2;
+      // Limitar escala para que el canvas no exceda el límite de memoria en móviles con 12+ columnas
+      const scale = exportWidth > 1800 ? 1.5 : 2;
       const canvas = await window.html2canvas(wrapper, {
         scale,
         width: exportWidth,
@@ -1535,8 +1602,6 @@
         useCORS: true,
         logging: false,
       });
-
-      const filename = 'malla-personalizada.png';
 
       let blob = await new Promise(resolve => {
         if (canvas.toBlob) canvas.toBlob(resolve, 'image/png');
@@ -1566,7 +1631,7 @@
     try {
       await navigator.share({
         files: [file],
-        title: 'Malla personalizada',
+        title: customState.active ? 'Malla personalizada' : 'Malla Interactiva',
       });
       return { ok: true, aborted: false };
     } catch (err) {
@@ -1689,12 +1754,15 @@
       render(false);
     });
 
-    // Botones modo Malla personalizada en topbar
-    on('enterCustomModeBtn', 'click', () => {
-      if (!state.approved.length) return;
-      enterCustomMode();
+    // Botón alternador Malla personalizada <-> Malla original
+    on('customModeToggleBtn', 'click', () => {
+      if (customState.active) {
+        exitCustomMode();
+      } else {
+        if (!state.approved.length) return;
+        enterCustomMode();
+      }
     });
-    on('exitCustomModeBtn', 'click', exitCustomMode);
 
     // Popover de exportar / compartir
     on('exportToggleBtn', 'click', e => {
