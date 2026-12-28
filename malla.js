@@ -196,6 +196,13 @@
     if (normCount) normCount.textContent = String(count);
     if (custCount) custCount.textContent = String(count);
     if (normBtn) normBtn.hidden = count === 0;
+
+    const enterBtn = document.getElementById('enterCustomModeBtn');
+    if (enterBtn) {
+      const noApproved = state.approved.length === 0;
+      enterBtn.disabled = noApproved;
+      enterBtn.setAttribute('aria-disabled', String(noApproved));
+    }
   }
 
   /* ===========================
@@ -1934,7 +1941,10 @@
     });
 
     // Botones modo Malla personalizada en topbar
-    on('enterCustomModeBtn', 'click', () => enterCustomMode(null));
+    on('enterCustomModeBtn', 'click', () => {
+      if (!state.approved.length) return;
+      enterCustomMode(null);
+    });
     on('normalSavedPlansBtn', 'click', openSavedPlansModal);
     on('openSavedPlansBtn', 'click', openSavedPlansModal);
     on('exitCustomModeBtn', 'click', exitCustomMode);
