@@ -1605,23 +1605,10 @@ body.custom-thinking .aura-3 {
 }
 
 .notice-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  padding: 9px 13px;
   border-radius: 10px;
+  overflow: hidden;
   font-size: 12.2px;
-  line-height: 1.45;
-}
-
-.notice-summary {
-  background: rgba(238, 242, 255, 0.88);
-  border: 1px solid rgba(99, 102, 241, 0.25);
-  color: #312e81;
-  font-weight: 600;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
+  line-height: 1.5;
 }
 
 .notice-warning {
@@ -1636,11 +1623,66 @@ body.custom-thinking .aura-3 {
   color: #0c4a6e;
 }
 
-.notice-badge {
+.notice-toggle {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 9px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s;
+}
+
+.notice-warning .notice-toggle:hover {
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.notice-info .notice-toggle:hover {
+  background: rgba(14, 165, 233, 0.08);
+}
+
+.notice-toggle svg {
+  flex-shrink: 0;
+  opacity: 0.78;
+  transition: transform 0.2s ease;
+}
+
+.notice-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.notice-count-pill {
+  min-width: 20px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(217, 119, 6, 0.18);
+  color: #92400e;
   font-size: 11px;
   font-weight: 800;
-  flex-shrink: 0;
-  margin-top: 1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.notice-body {
+  padding: 0 16px 11px;
+  text-align: center;
+}
+
+.notice-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 /* ===========================

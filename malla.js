@@ -40,6 +40,7 @@
   };
 
   let lastAnimatedSiglas = new Set();
+  let openNoticeKeys = new Set();
   let moveTargetSigla = null;
   let pendingShare = null;
   let toastTimer = null;
@@ -708,11 +709,12 @@
       };
     }
 
-    // Cajón cerrado por defecto y guía contraída al entrar
+    // Cajón cerrado por defecto, guía y avisos contraídos al entrar
     const guideToggle = document.getElementById('customGuideToggle');
     const guideBody = document.getElementById('customGuideBody');
     if (guideToggle) guideToggle.setAttribute('aria-expanded', 'false');
     if (guideBody) guideBody.hidden = true;
+    openNoticeKeys.clear();
 
     lastAnimatedSiglas = new Set();
     syncModeVisibility();
@@ -855,6 +857,7 @@
     customState.activeSem = customState.startSemester;
     customState.hasGenerated = false;
     customState.trayCollapsed = true;
+    openNoticeKeys.clear();
     lastAnimatedSiglas = new Set();
     syncModeVisibility();
     renderCustomMode();
@@ -1012,35 +1015,49 @@
     renderPendingTray();
   }
 
+  function createCollapsibleNotice({ key, variantClass, icon, title, count, bodyHtml }) {
+    const isOpen = openNoticeKeys.has(key);
+    const card = document.createElement('div');
+    card.className = `notice-card ${variantClass}`;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'notice-toggle';
+    btn.setAttribute('aria-expanded', String(isOpen));
+    btn.innerHTML = `
+      <span aria-hidden="true">${icon}</span>
+      <span>${escapeHtml(title)}</span>
+      ${count != null ? `<span class="notice-count-pill">${count}</span>` : ''}
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+    `;
+
+    const body = document.createElement('div');
+    body.className = 'notice-body';
+    body.hidden = !isOpen;
+    body.innerHTML = bodyHtml;
+
+    btn.addEventListener('click', () => {
+      const willOpen = body.hidden;
+      body.hidden = !willOpen;
+      btn.setAttribute('aria-expanded', String(willOpen));
+      if (willOpen) openNoticeKeys.add(key);
+      else openNoticeKeys.delete(key);
+    });
+
+    card.appendChild(btn);
+    card.appendChild(body);
+    return card;
+  }
+
   function renderCustomNotices(evaluation) {
     const container = document.getElementById('customNotices');
     if (!container) return;
     container.innerHTML = '';
 
     const placedEntries = Object.entries(customState.placements);
-    const hasPlaced = placedEntries.length > 0;
-    const trayCount = getTrayCourses().length;
-    const htmlParts = [];
+    const cards = [];
 
-    // Resumen compacto solo si existen alertas
-    if (hasPlaced && evaluation.totalWarnings > 0) {
-      const sems = placedEntries.map(([, s]) => s);
-      const minSem = Math.min(...sems);
-      const maxSem = Math.max(...sems);
-      const span = maxSem - minSem + 1;
-      const statusText = trayCount === 0
-        ? `Plan completo: ${span} ${span === 1 ? 'semestre' : 'semestres'} restantes (Sem. ${opt.toRoman(minSem)} a ${opt.toRoman(maxSem)})`
-        : `${placedEntries.length} ${placedEntries.length === 1 ? 'ramo ubicado' : 'ramos ubicados'} · ${trayCount} en el cajón`;
-      const warnTag = `<span>⚠ ${evaluation.totalWarnings} ${evaluation.totalWarnings === 1 ? 'alerta suave' : 'alertas suaves'}</span>`;
-      htmlParts.push(`
-        <div class="notice-card notice-summary">
-          <span>${escapeHtml(statusText)}</span>
-          ${warnTag}
-        </div>
-      `);
-    }
-
-    // Alertas suaves (créditos, prerrequisitos, paridad)
+    // Alertas suaves desplegables con conteo
     const softItems = [];
     for (const sw of evaluation.semesterWarnings) {
       softItems.push(sw.text);
@@ -1053,40 +1070,41 @@
       }
     }
     if (softItems.length) {
-      const preview = softItems.slice(0, 4).map(t => escapeHtml(t)).join('<br />');
-      const more = softItems.length > 4
-        ? `<br /><em>…y ${softItems.length - 4} más (haz clic en los ramos con ⚠ para ver detalle).</em>`
-        : '';
-      htmlParts.push(`
-        <div class="notice-card notice-warning">
-          <span class="notice-badge">⚠</span>
-          <div><strong>Alertas suaves (no bloquean):</strong><br />${preview}${more}</div>
-        </div>
-      `);
+      const listHtml = `<ul class="notice-list">${softItems.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul>`;
+      cards.push(createCollapsibleNotice({
+        key: 'soft-warnings',
+        variantClass: 'notice-warning',
+        icon: '⚠',
+        title: 'Alertas suaves',
+        count: softItems.length,
+        bodyHtml: listHtml,
+      }));
     }
 
-    // Avisos del optimizador (CIVOE / No especificado) cuando ya se generó o hay ramos CIVOE/No espec. ubicados
+    // Avisos desplegables del optimizador (Optativos de Especialidad / Paridad no especificada)
     const showNotices = customState.hasGenerated || placedEntries.some(([s]) => {
       const c = bySigla.get(s);
       return c && (opt.isCivoe(c) || c.dictado === 'No especificado');
     });
     if (showNotices && evaluation.notices.length) {
       for (const n of evaluation.notices) {
-        htmlParts.push(`
-          <div class="notice-card notice-info">
-            <span class="notice-badge">ℹ</span>
-            <div><strong>${escapeHtml(n.title)}:</strong> ${escapeHtml(n.message)}</div>
-          </div>
-        `);
+        cards.push(createCollapsibleNotice({
+          key: `info-${n.type}`,
+          variantClass: 'notice-info',
+          icon: 'ℹ',
+          title: n.title,
+          count: null,
+          bodyHtml: escapeHtml(n.message),
+        }));
       }
     }
 
-    if (!htmlParts.length) {
+    if (!cards.length) {
       container.hidden = true;
       return;
     }
     container.hidden = false;
-    container.innerHTML = htmlParts.join('');
+    for (const card of cards) container.appendChild(card);
   }
 
   function renderCustomBoard(startSem, endSem, evaluation) {
