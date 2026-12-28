@@ -28,15 +28,14 @@
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { approved: [], creditSystem: 'sct', dictadoFilter: 'all' };
+      if (!raw) return { approved: [], creditSystem: 'sct' };
       const parsed = JSON.parse(raw);
       return {
         approved: Array.isArray(parsed.approved) ? parsed.approved.filter(s => bySigla.has(s)) : [],
         creditSystem: parsed.creditSystem === 'usm' ? 'usm' : 'sct',
-        dictadoFilter: ['all', 'Impar', 'Par'].includes(parsed.dictadoFilter) ? parsed.dictadoFilter : 'all',
       };
     } catch {
-      return { approved: [], creditSystem: 'sct', dictadoFilter: 'all' };
+      return { approved: [], creditSystem: 'sct' };
     }
   }
 
@@ -55,14 +54,6 @@
   function isUnlocked(course, approvedSet) {
     if (!course.prereqGroups || course.prereqGroups.length === 0) return true;
     return course.prereqGroups.some(group => group.every(sigla => approvedSet.has(sigla)));
-  }
-
-  function matchesDictadoFilter(course, filter) {
-    if (filter === 'all') return true;
-    if (course.dictado === 'Ambos' || course.dictado === 'Según oferta' || course.dictado === 'No especificado') {
-      return true;
-    }
-    return course.dictado === filter;
   }
 
   function getCourseCredits(course) {
@@ -382,10 +373,8 @@
           ? 'state-unlocked'
           : 'state-locked';
 
-      const dimmed = !matchesDictadoFilter(course, state.dictadoFilter);
-
       const card = document.createElement('div');
-      card.className = `course-card ${stateClass}${newlyUnlocked.has(course.sigla) ? ' just-unlocked' : ''}${dimmed ? ' filter-dimmed' : ''}`;
+      card.className = `course-card ${stateClass}${newlyUnlocked.has(course.sigla) ? ' just-unlocked' : ''}`;
       card.dataset.sigla = course.sigla;
       card.style.setProperty('--cat-color', cat ? cat.color : '#3584cc');
       card.style.gridColumn = String(course.semester);
@@ -464,7 +453,6 @@
     }
 
     renderStats(approvedSet, currentUnlocked);
-    syncFilterButtons();
   }
 
   function renderStats(approvedSet, currentUnlocked) {
@@ -494,12 +482,6 @@
     const unlockedCount = currentUnlocked.size;
     document.getElementById('unlockedSummary').textContent =
       `${unlockedCount} ${unlockedCount === 1 ? 'asignatura disponible' : 'asignaturas disponibles'} para cursar`;
-  }
-
-  function syncFilterButtons() {
-    document.querySelectorAll('.filter-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.filter === state.dictadoFilter);
-    });
   }
 
   function bindEvents() {
@@ -540,14 +522,6 @@
       state.creditSystem = state.creditSystem === 'sct' ? 'usm' : 'sct';
       saveState();
       render(false);
-    });
-
-    document.querySelectorAll('.filter-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        state.dictadoFilter = btn.dataset.filter;
-        saveState();
-        render(false);
-      });
     });
 
     document.getElementById('closeDetailBtn').addEventListener('click', closeDetailModal);

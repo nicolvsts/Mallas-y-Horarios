@@ -40,7 +40,6 @@ button,
 a.nav-drawer-item,
 .nav-drawer-item,
 .menu-toggle-btn,
-.filter-btn,
 .semester-header,
 .course-card,
 .action-btn {
@@ -68,7 +67,7 @@ a.nav-drawer-item,
   flex-wrap: wrap;
 }
 
-.topbar-left, .topbar-right {
+.topbar-left {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -194,50 +193,6 @@ a.nav-drawer-item,
   line-height: 1.2;
 }
 
-.subtitle {
-  display: block;
-  font-size: 11.5px;
-  color: var(--text-muted);
-}
-
-.dictado-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: #eef0f5;
-  padding: 3px 4px 3px 9px;
-  border-radius: 9px;
-}
-
-.filter-label {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text-sec);
-  margin-right: 3px;
-}
-
-.filter-btn {
-  border: none;
-  background: transparent;
-  padding: 5px 9px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-sec);
-  cursor: pointer;
-  transition: background 0.14s, color 0.14s;
-}
-
-.filter-btn:hover {
-  color: var(--text);
-}
-
-.filter-btn.active {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
-}
-
 /* ===========================
    Contenedor principal
    =========================== */
@@ -245,13 +200,6 @@ a.nav-drawer-item,
   padding: 16px 20px 36px;
   max-width: 1920px;
   margin: 0 auto;
-}
-
-.malla-hint {
-  margin: 0 0 14px;
-  font-size: 12.5px;
-  color: var(--text-sec);
-  text-align: center;
 }
 
 .malla-scroll-container {
@@ -454,18 +402,6 @@ a.nav-drawer-item,
   stroke: #dc2626;
   stroke-width: 4.5px;
   stroke-linecap: butt;
-}
-
-/* Resaltado por filtro de dictado (Par / Impar) */
-.course-card.filter-dimmed > .card-head,
-.course-card.filter-dimmed > .card-body,
-.course-card.filter-dimmed > .card-foot {
-  opacity: 0.14 !important;
-  filter: grayscale(0.75) !important;
-}
-
-.course-card.filter-dimmed > .approved-slash {
-  opacity: 0.25 !important;
 }
 
 /* Resaltado por hover de relaciones: solo borde naranjo/celeste, sin iluminar bloques opacos */
