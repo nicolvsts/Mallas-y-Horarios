@@ -75,6 +75,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html, body {
   margin: 0;
   padding: 0;
@@ -1268,6 +1272,13 @@ label.btn,
   touch-action: pan-y;
 }
 
+.modal-bottom-bar {
+  padding: 12px 18px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-surface);
+  flex-shrink: 0;
+}
+
 .export-ready-body {
   display: flex;
   flex-direction: column;
@@ -1356,19 +1367,6 @@ label.btn,
   flex-direction: column;
   gap: 8px;
   margin-top: 2px;
-}
-
-.slot-modal-heading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.slot-modal-sub {
-  display: block;
-  font-size: 12px;
-  color: var(--text-secondary);
-  margin-top: 1px;
 }
 
 .slot-context-pill {

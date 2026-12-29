@@ -1173,13 +1173,6 @@
     });
   }
 
-  function updateSlotModalHeader(courseId) {
-    const course = state.courses.find(c => c.id === courseId);
-    if (!course) return;
-    document.getElementById('slotCourseDot').style.background = course.color;
-    document.getElementById('slotCourseName').textContent = course.name;
-  }
-
   function openSlotModal({ courseId, slotId, dayId, blockId, span, type, room, useWheels }) {
     if (!state.courses.length) return;
     const modal = document.getElementById('slotModal');
@@ -1208,8 +1201,6 @@
     }
     courseSel.value = targetCourse.id;
 
-    updateSlotModalHeader(targetCourse.id);
-    document.getElementById('slotModalTitle').textContent = slotId ? 'Editar bloque' : 'Añadir bloque';
     document.getElementById('slotId').value = slotId || '';
     document.getElementById('slotRoomInput').value = room || '';
     setSelectedSlotType(type || 'Cátedra');
@@ -1223,14 +1214,14 @@
       courseGroup.hidden = false;
       wheelsSection.hidden = false;
     } else {
-      contextPill.textContent = `${validDay.name} · Bloque ${validBlk.label} (${validBlk.time})`;
+      contextPill.textContent = `${targetCourse.name} · ${validDay.name} · Bloque ${validBlk.label} (${validBlk.time})`;
       contextPill.hidden = false;
       courseGroup.hidden = true;
       wheelsSection.hidden = true;
     }
 
     document.getElementById('deleteSlotBtn').hidden = !slotId;
-    document.getElementById('saveSlotBtn').textContent = slotId ? 'Guardar cambios' : 'Agregar';
+    document.getElementById('saveSlotBtn').textContent = slotId ? 'Guardar' : 'Agregar';
 
     modal.hidden = false;
     syncScrollLock();
@@ -1891,9 +1882,7 @@
     // Modal Añadir / editar bloque
     on('slotCourseSelect', 'change', e => {
       slotModalState.courseId = e.target.value;
-      updateSlotModalHeader(e.target.value);
     });
-    on('closeSlotModalBtn', 'click', closeSlotModal);
     on('cancelSlotModalBtn', 'click', closeSlotModal);
     on('slotModal', 'click', e => {
       if (e.target.id === 'slotModal') closeSlotModal();

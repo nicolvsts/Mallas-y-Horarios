@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=14" />
+  <link rel="stylesheet" href="styles.css?v=15" />
 </head>
 <body>
   <!-- Barra superior limpia (igual que Malla Interactiva) -->
@@ -139,16 +139,18 @@
       </div>
 
       <div class="modal-body">
-        <button type="button" class="btn btn-primary btn-block" id="addCourseBtn" style="margin-bottom: 14px;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          Nueva asignatura
-        </button>
-
         <div class="course-list" id="modalCourseList"></div>
         <div class="empty-courses" id="modalEmptyCourses">
           <p>No tienes asignaturas aún.</p>
           <p class="empty-sub">Presiona <strong>Nueva asignatura</strong> para agregar la primera.</p>
         </div>
+      </div>
+
+      <div class="modal-bottom-bar">
+        <button type="button" class="btn btn-primary btn-block" id="addCourseBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Nueva asignatura
+        </button>
       </div>
     </div>
   </div>
@@ -198,33 +200,20 @@
   </div>
 
   <!-- Modal 3: Añadir / editar bloque (con ruletas estilo iOS para Día y Bloque) -->
-  <div class="modal-overlay" id="slotModal" hidden aria-modal="true" role="dialog" aria-labelledby="slotModalTitle">
+  <div class="modal-overlay" id="slotModal" hidden aria-modal="true" role="dialog" aria-label="Añadir o editar bloque">
     <div class="modal modal-sm">
-      <div class="modal-header">
-        <div class="slot-modal-heading">
-          <span class="course-dot" id="slotCourseDot"></span>
-          <div>
-            <h3 id="slotModalTitle">Añadir bloque</h3>
-            <span class="slot-modal-sub" id="slotCourseName"></span>
-          </div>
-        </div>
-        <button type="button" class="icon-btn" id="closeSlotModalBtn" aria-label="Cerrar">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-      </div>
-
       <form id="slotForm" class="modal-body">
         <input type="hidden" id="slotId" />
 
         <div class="slot-context-pill" id="slotContextPill" hidden></div>
 
         <div class="control-group" id="slotCourseSelectGroup">
-          <label for="slotCourseSelect">Asignatura *</label>
+          <label for="slotCourseSelect">Asignatura</label>
           <select id="slotCourseSelect" class="input"></select>
         </div>
 
         <div class="control-group">
-          <label>Tipo de clase *</label>
+          <label>Tipo de clase</label>
           <div class="segmented" id="slotTypeSegmented">
             <button type="button" data-type="Cátedra" class="active">Cátedra</button>
             <button type="button" data-type="Laboratorio">Laboratorio</button>
@@ -390,6 +379,6 @@
   <!-- Librería para exportar a PNG (opcional, con CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
   <script src="siga-pdf-import.js?v=3" defer></script>
-  <script src="app.js?v=16" defer></script>
+  <script src="app.js?v=17" defer></script>
 </body>
 </html>
