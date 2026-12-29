@@ -1450,8 +1450,12 @@
     document.body.appendChild(wrapper);
 
     try {
+      const estH = Math.max(clone.scrollHeight || 920, 600);
+      const areaScale = Math.sqrt(14500000 / (exportWidth * estH));
+      const dimScale = 4096 / Math.max(exportWidth, estH);
+      const scale = Math.max(2, Math.min(3, Math.floor(Math.min(areaScale, dimScale) * 10) / 10));
       const canvas = await window.html2canvas(clone, {
-        scale: 2,
+        scale,
         width: exportWidth,
         windowWidth: exportWidth + 40,
         scrollX: 0,

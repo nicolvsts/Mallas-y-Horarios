@@ -1685,8 +1685,11 @@
     document.body.appendChild(wrapper);
 
     try {
-      // Limitar escala para que el canvas no exceda el límite de memoria en móviles con 12+ columnas
-      const scale = exportWidth > 1800 ? 1.5 : 2;
+      // Escala alta (hasta 3x) respetando el límite seguro de canvas en iOS/móviles (~14.5 MP y <= 4096px por lado)
+      const estH = Math.max(wrapper.scrollHeight || 1100, 500);
+      const areaScale = Math.sqrt(14500000 / (exportWidth * estH));
+      const dimScale = 4096 / Math.max(exportWidth, estH);
+      const scale = Math.max(1.8, Math.min(3, Math.floor(Math.min(areaScale, dimScale) * 10) / 10));
       const canvas = await window.html2canvas(wrapper, {
         scale,
         width: exportWidth,
