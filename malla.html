@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="malla.css?v=26" />
+  <link rel="stylesheet" href="malla.css?v=27" />
 </head>
 <body>
   <!-- Efecto ambiental (Breathing Aura / Ambient Thinking Glow) en modo Malla personalizada -->
@@ -116,6 +116,9 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
           <span>Generar malla</span>
         </button>
+        <button type="button" class="toolbar-sec-btn toolbar-sec-help" id="customHelpBtn" title="Ayuda" aria-label="Ayuda">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </button>
         <button type="button" class="toolbar-sec-btn" id="savePlanQuickBtn" title="Guardar" aria-label="Guardar">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
         </button>
@@ -124,17 +127,6 @@
         </button>
       </div>
     </section>
-
-    <!-- Guía desplegable del modo Malla personalizada -->
-    <div class="custom-guide-box" id="customGuideHint" hidden>
-      <button type="button" class="custom-guide-toggle" id="customGuideToggle" aria-expanded="false" aria-controls="customGuideBody">
-        <span>¿Cuándo añadir ramos manualmente?</span>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-      </button>
-      <div class="custom-guide-body" id="customGuideBody" hidden>
-        Usa el cajón inferior si quieres fijar asignaturas en semestres específicos antes de generar —por ejemplo, si solicitaste un ramo sin prerrequisito o si se habilitó en un semestre distinto al programado— y la malla se armará a partir de ellas. Si no es tu caso, sólo selecciona tu próximo semestre como el inicio de la proyección y presiona <strong>Generar malla</strong>.
-      </div>
-    </div>
 
     <!-- Avisos suaves y resumen de optimización -->
     <section class="custom-notices" id="customNotices" hidden aria-live="polite"></section>
@@ -242,12 +234,43 @@
     </div>
   </div>
 
+  <!-- Modal de bienvenida / ayuda de Malla personalizada -->
+  <div class="modal-overlay" id="customWelcomeModal" hidden aria-modal="true" role="dialog" aria-labelledby="customWelcomeTitle">
+    <div class="modal modal-compact welcome-modal">
+      <div class="welcome-modal-header">
+        <div class="welcome-icon-badge" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M5 18.5l.8 1.7L7.5 21l-1.7.8L5 23.5l-.8-1.7L2.5 21l1.7-.8L5 18.5z"/><path d="M19 2.5l.6 1.4L21 4.5l-1.4.6L19 6.5l-.6-1.4L17 4.5l1.4-.6L19 2.5z"/></svg>
+        </div>
+        <h2 id="customWelcomeTitle">¡Planifica tus ramos restantes!</h2>
+      </div>
+      <div class="modal-body welcome-modal-body">
+        <p class="welcome-lead">
+          Selecciona el semestre que cursarás ahora como punto de partida y, a partir de tus ramos aprobados en Malla Interactiva, podrás simular una programación que buscará uno de los caminos más cortos y con mejor distribución de carga académica.
+        </p>
+
+        <div class="welcome-tip-box">
+          <div class="welcome-tip-title">¿Cuándo añadir ramos manualmente?</div>
+          <p class="welcome-tip-text">
+            Usa el cajón inferior si quieres fijar asignaturas en semestres específicos antes de generar —por ejemplo, si solicitaste un ramo sin prerrequisito o si se habilitó en un semestre distinto al programado— y la malla se armará a partir de ellas. Si no es tu caso, presiona directamente <strong>Generar malla</strong>.
+          </p>
+        </div>
+
+        <label class="welcome-checkbox-row" for="welcomeDontShowAgain">
+          <input type="checkbox" id="welcomeDontShowAgain" />
+          <span>No volver a mostrar</span>
+        </label>
+
+        <button type="button" class="welcome-start-btn" id="closeWelcomeModalBtn">Empecemos</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
   <script src="malla-data.js?v=10" defer></script>
   <script src="malla-optimizer.js?v=3" defer></script>
-  <script src="malla.js?v=25" defer></script>
+  <script src="malla.js?v=26" defer></script>
 </body>
 </html>

@@ -3,6 +3,7 @@
 
   const STORAGE_KEY = 'malla-civ-1115-state-v1';
   const CUSTOM_SAVED_KEY = 'malla-civ-1115-custom-saved-v1';
+  const CUSTOM_WELCOME_HIDE_KEY = 'malla-civ-1115-custom-welcome-hide-v1';
 
   const data = window.MALLA_DATA;
   const opt = window.MallaOptimizer;
@@ -109,6 +110,40 @@
     }
   }
 
+  function isWelcomeHidden() {
+    try {
+      return localStorage.getItem(CUSTOM_WELCOME_HIDE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function setWelcomeHidden(hide) {
+    try {
+      if (hide) localStorage.setItem(CUSTOM_WELCOME_HIDE_KEY, '1');
+      else localStorage.removeItem(CUSTOM_WELCOME_HIDE_KEY);
+    } catch {
+      // Ignorar si localStorage no está disponible
+    }
+  }
+
+  function openCustomWelcomeModal() {
+    const modal = document.getElementById('customWelcomeModal');
+    const chk = document.getElementById('welcomeDontShowAgain');
+    if (!modal) return;
+    if (chk) chk.checked = isWelcomeHidden();
+    modal.hidden = false;
+    syncScrollLock();
+  }
+
+  function closeCustomWelcomeModal() {
+    const modal = document.getElementById('customWelcomeModal');
+    const chk = document.getElementById('welcomeDontShowAgain');
+    if (chk) setWelcomeHidden(chk.checked);
+    if (modal) modal.hidden = true;
+    syncScrollLock();
+  }
+
   /* ===========================
      Utilidades
      =========================== */
@@ -150,7 +185,7 @@
 
   function syncScrollLock() {
     const navDrawer = document.getElementById('navDrawer');
-    const modalIds = ['detailModal', 'moveCourseModal', 'exportReadyModal'];
+    const modalIds = ['detailModal', 'moveCourseModal', 'exportReadyModal', 'customWelcomeModal'];
     const anyModal = modalIds.some(id => {
       const el = document.getElementById(id);
       return el && !el.hidden;
@@ -639,7 +674,6 @@
     document.body.classList.toggle('tray-collapsed', active && !generated && customState.trayCollapsed);
 
     document.getElementById('customToolbar').hidden = !active;
-    document.getElementById('customGuideHint').hidden = !active;
     document.getElementById('pendingTray').hidden = !active || generated;
 
     document.getElementById('normalStatsPanel').hidden = active;
@@ -709,23 +743,25 @@
       };
     }
 
-    // Cajón cerrado por defecto, guía y avisos contraídos al entrar
-    const guideToggle = document.getElementById('customGuideToggle');
-    const guideBody = document.getElementById('customGuideBody');
-    if (guideToggle) guideToggle.setAttribute('aria-expanded', 'false');
-    if (guideBody) guideBody.hidden = true;
+    // Cajón cerrado por defecto y avisos contraídos al entrar
     openNoticeKeys.clear();
 
     lastAnimatedSiglas = new Set();
     syncModeVisibility();
     renderCustomMode();
     scrollToSemesterColumn(customState.activeSem);
+    if (!isWelcomeHidden()) {
+      openCustomWelcomeModal();
+    }
   }
 
   function exitCustomMode() {
     // Salir sin guardar descarta cambios no guardados: no persiste en localStorage
     customState.active = false;
     document.body.classList.remove('custom-thinking');
+    const welcomeModal = document.getElementById('customWelcomeModal');
+    if (welcomeModal) welcomeModal.hidden = true;
+    syncScrollLock();
     syncModeVisibility();
     render(false);
   }
@@ -1850,17 +1886,14 @@
     });
 
     on('generatePlanBtn', 'click', runAutoGenerate);
+    on('customHelpBtn', 'click', openCustomWelcomeModal);
     on('savePlanQuickBtn', 'click', saveCurrentCustomPlan);
     on('resetCustomPlanBtn', 'click', resetCustomPlan);
 
-    // Guía desplegable "¿Cuándo añadir ramos manualmente?"
-    on('customGuideToggle', 'click', () => {
-      const btn = document.getElementById('customGuideToggle');
-      const body = document.getElementById('customGuideBody');
-      if (!btn || !body) return;
-      const willOpen = body.hidden;
-      body.hidden = !willOpen;
-      btn.setAttribute('aria-expanded', String(willOpen));
+    // Ventana de bienvenida / ayuda de Malla personalizada
+    on('closeWelcomeModalBtn', 'click', closeCustomWelcomeModal);
+    on('welcomeDontShowAgain', 'change', e => {
+      setWelcomeHidden(Boolean(e.target.checked));
     });
 
     // Cajón inferior colapsable
@@ -1929,11 +1962,13 @@
       if (e.key !== 'Escape') return;
       const exportPop = document.getElementById('exportPopover');
       const exportReady = document.getElementById('exportReadyModal');
+      const welcomeModal = document.getElementById('customWelcomeModal');
       const moveModal = document.getElementById('moveCourseModal');
       const detailModal = document.getElementById('detailModal');
 
       if (exportPop && !exportPop.hidden) setExportPopoverOpen(false);
       else if (exportReady && !exportReady.hidden) closeExportReadyModal();
+      else if (welcomeModal && !welcomeModal.hidden) closeCustomWelcomeModal();
       else if (moveModal && !moveModal.hidden) closeMoveCourseModal();
       else if (detailModal && !detailModal.hidden) closeDetailModal();
       else if (navDrawer && navDrawer.classList.contains('open')) setNavOpen(false);
