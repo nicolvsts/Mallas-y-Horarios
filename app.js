@@ -387,15 +387,6 @@
     document.documentElement.setAttribute('data-theme', state.theme);
 
     const totalCourses = state.courses.length;
-    const totalBlocks = state.courses.reduce(
-      (acc, c) => acc + (c.slots || []).reduce((sAcc, s) => sAcc + (Number(s.span) || 1), 0),
-      0
-    );
-
-    const statsEl = document.getElementById('summaryStats');
-    if (statsEl) {
-      statsEl.textContent = `${totalCourses} ${totalCourses === 1 ? 'asignatura' : 'asignaturas'} · ${totalBlocks} ${totalBlocks === 1 ? 'bloque' : 'bloques'}`;
-    }
 
     // Botón "Añadir bloque" opaco e inactivo hasta que exista al menos 1 asignatura
     const addSlotBtn = document.getElementById('openAddSlotBtn');
@@ -405,85 +396,10 @@
       addSlotBtn.setAttribute('aria-disabled', String(noCourses));
     }
 
-    renderSidebarCourses();
     renderManagerCourses();
     renderBoard();
     renderLegend();
     syncControls();
-  }
-
-  function renderSidebarCourses() {
-    const listEl = document.getElementById('courseList');
-    const emptyEl = document.getElementById('emptyCourses');
-    if (!listEl) return;
-    listEl.innerHTML = '';
-
-    if (!state.courses.length) {
-      if (emptyEl) emptyEl.hidden = false;
-      return;
-    }
-    if (emptyEl) emptyEl.hidden = true;
-
-    for (const course of state.courses) {
-      const profLabel = formatProfessor(course.professor);
-      const colors = getEventColors(course.color);
-      const item = document.createElement('div');
-      item.className = `course-item style-${state.cardStyle}`;
-      item.style.setProperty('--ev-color', colors.color);
-      item.style.setProperty('--ev-bg', colors.bg);
-      item.style.setProperty('--ev-border', colors.border);
-      item.style.setProperty('--ev-text', colors.text);
-      item.draggable = true;
-      item.setAttribute('role', 'button');
-      item.tabIndex = 0;
-      item.title = 'Clic para editar · Arrastra al horario';
-      item.setAttribute('aria-label', `Editar ${course.name}`);
-
-      item.innerHTML = `
-        <span class="drag-grip" aria-hidden="true">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-            <circle cx="9" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/>
-            <circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/>
-            <circle cx="9" cy="18" r="1.8"/><circle cx="15" cy="18" r="1.8"/>
-          </svg>
-        </span>
-        <div class="course-item-info">
-          <div class="course-item-title">${escapeHtml(course.name)}</div>
-          ${profLabel ? `<div class="course-item-meta">${escapeHtml(profLabel)}</div>` : ''}
-        </div>
-      `;
-
-      let wasDragged = false;
-
-      item.addEventListener('dragstart', e => {
-        wasDragged = true;
-        dragPayload = { kind: 'course', courseId: course.id };
-        e.dataTransfer.effectAllowed = 'copy';
-        e.dataTransfer.setData('text/plain', course.id);
-        item.classList.add('dragging');
-      });
-
-      item.addEventListener('dragend', () => {
-        item.classList.remove('dragging');
-        dragPayload = null;
-        clearDragHighlight();
-        setTimeout(() => { wasDragged = false; }, 0);
-      });
-
-      item.addEventListener('click', () => {
-        if (wasDragged) return;
-        openCourseModal(course.id);
-      });
-
-      item.addEventListener('keydown', e => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          openCourseModal(course.id);
-        }
-      });
-
-      listEl.appendChild(item);
-    }
   }
 
   function renderManagerCourses() {

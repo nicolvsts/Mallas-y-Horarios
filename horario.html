@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=16" />
+  <link rel="stylesheet" href="styles.css?v=17" />
 </head>
 <body>
   <!-- Barra superior limpia (igual que Malla Interactiva) -->
@@ -75,29 +75,8 @@
     </div>
   </nav>
 
-  <!-- Cuerpo principal: barra lateral fija en PC + horario -->
+  <!-- Cuerpo principal -->
   <div class="app-shell">
-    <aside class="sidebar" id="sidebar" aria-label="Asignaturas arrastrables">
-      <div class="sidebar-top">
-        <div>
-          <h2 class="sidebar-title">Asignaturas</h2>
-          <span class="brand-sub">Arrastra al horario · clic para editar</span>
-        </div>
-      </div>
-
-      <div class="sidebar-content">
-        <div class="course-list" id="courseList"></div>
-        <div class="empty-courses" id="emptyCourses">
-          <p>Aún no tienes asignaturas.</p>
-          <p class="empty-sub">Crea tus ramos con <strong>Asignaturas</strong> y arrástralos a los bloques.</p>
-        </div>
-      </div>
-
-      <div class="sidebar-footer">
-        <span id="summaryStats">0 asignaturas · 0 bloques</span>
-      </div>
-    </aside>
-
     <!-- Área del horario -->
     <main class="main-area">
       <div class="canvas-wrapper">
@@ -379,6 +358,6 @@
   <!-- Librería para exportar a PNG (opcional, con CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
   <script src="siga-pdf-import.js?v=4" defer></script>
-  <script src="app.js?v=19" defer></script>
+  <script src="app.js?v=20" defer></script>
 </body>
 </html>
