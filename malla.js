@@ -787,6 +787,7 @@
 
   // El slider superior define el primer semestre futuro visible (oculta semestres pasados)
   function setStartSemester(newStart, shouldScroll = true) {
+    if (customState.hasGenerated) return;
     const clamped = Math.max(1, Math.min(data.totalSemesters, Math.floor(Number(newStart) || 1)));
     customState.startSemester = clamped;
     customState.activeSem = clamped;
@@ -968,7 +969,7 @@
     }, 520);
   }
 
-  function syncSemesterSliderScale(startSem) {
+  function syncSemesterSliderScale(startSem, disabled = false) {
     const dotsEl = document.getElementById('semSliderDots');
     const labelsEl = document.getElementById('semSliderLabels');
     const total = data.totalSemesters;
@@ -1005,6 +1006,7 @@
     });
     labelsEl.querySelectorAll('.sem-tick-label').forEach(el => {
       el.classList.toggle('is-active', Number(el.dataset.sem) === startSem);
+      el.disabled = Boolean(disabled);
     });
   }
 
@@ -1021,18 +1023,24 @@
     if (customState.activeSem > endSem) customState.activeSem = endSem;
 
     // Sincronizar slider discreto de "Semestre de inicio" (I..XII)
+    const sliderLocked = Boolean(customState.hasGenerated);
     const slider = document.getElementById('activeSemSlider');
     if (slider) {
       slider.min = '1';
       slider.max = String(data.totalSemesters);
       slider.value = String(startSem);
-      slider.title = `Semestre de inicio: ${opt.toRoman(startSem)} (${opt.getSemesterParity(startSem)})`;
+      slider.disabled = sliderLocked;
+      slider.title = sliderLocked
+        ? 'Presiona Reiniciar para cambiar el semestre de inicio'
+        : `Semestre de inicio: ${opt.toRoman(startSem)} (${opt.getSemesterParity(startSem)})`;
+      const sliderGroup = slider.closest('.toolbar-slider-group');
+      if (sliderGroup) sliderGroup.classList.toggle('is-disabled', sliderLocked);
     }
-    syncSemesterSliderScale(startSem);
+    syncSemesterSliderScale(startSem, sliderLocked);
     const prevBtn = document.getElementById('prevSemBtn');
     const nextBtn = document.getElementById('nextSemBtn');
-    if (prevBtn) prevBtn.disabled = startSem <= 1;
-    if (nextBtn) nextBtn.disabled = startSem >= data.totalSemesters;
+    if (prevBtn) prevBtn.disabled = sliderLocked || startSem <= 1;
+    if (nextBtn) nextBtn.disabled = sliderLocked || startSem >= data.totalSemesters;
 
     const sctInput = document.getElementById('maxSctInput');
     if (sctInput && document.activeElement !== sctInput) {

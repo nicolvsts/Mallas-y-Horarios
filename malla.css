@@ -1340,8 +1340,8 @@ body.custom-thinking .aura-3 {
   transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
-.sem-slider:hover::-webkit-slider-thumb,
-.sem-slider:focus-visible::-webkit-slider-thumb {
+.sem-slider:hover:not(:disabled)::-webkit-slider-thumb,
+.sem-slider:focus-visible:not(:disabled)::-webkit-slider-thumb {
   transform: scale(1.12);
   box-shadow: 0 3px 10px rgba(15, 23, 42, 0.42), 0 0 0 3px rgba(15, 23, 42, 0.16);
 }
@@ -1367,10 +1367,23 @@ body.custom-thinking .aura-3 {
   transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
-.sem-slider:hover::-moz-range-thumb,
-.sem-slider:focus-visible::-moz-range-thumb {
+.sem-slider:hover:not(:disabled)::-moz-range-thumb,
+.sem-slider:focus-visible:not(:disabled)::-moz-range-thumb {
   transform: scale(1.12);
   box-shadow: 0 3px 10px rgba(15, 23, 42, 0.42), 0 0 0 3px rgba(15, 23, 42, 0.16);
+}
+
+.sem-slider:disabled {
+  cursor: default;
+}
+
+.toolbar-slider-group.is-disabled .slider-control-row {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.toolbar-slider-group.is-disabled .toolbar-label {
+  opacity: 0.6;
 }
 
 /* Números romanos debajo de cada posición */
@@ -1398,8 +1411,12 @@ body.custom-thinking .aura-3 {
   transition: color 0.14s, transform 0.14s;
 }
 
-.sem-tick-label:hover {
+.sem-tick-label:hover:not(:disabled) {
   color: var(--text);
+}
+
+.sem-tick-label:disabled {
+  cursor: default;
 }
 
 .sem-tick-label.is-active {
