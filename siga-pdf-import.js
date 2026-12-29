@@ -285,6 +285,65 @@
     return null;
   }
 
+  function normalizeRoomMatchKey(room) {
+    return String(room || '')
+      .trim()
+      .replace(/^sala\s+/i, '')
+      .replace(/\s+/g, ' ')
+      .toLowerCase();
+  }
+
+  function mergeAdjacentImportedSlots(courses) {
+    const blockIdxMap = new Map(USM_BLOCKS.map((b, i) => [b.id, i]));
+    for (const course of courses) {
+      if (!Array.isArray(course.slots) || course.slots.length < 2) continue;
+      const byDay = new Map();
+      for (const s of course.slots) {
+        const startIdx = blockIdxMap.get(s.blockId);
+        if (startIdx == null) continue;
+        const day = Number(s.day);
+        if (!byDay.has(day)) byDay.set(day, []);
+        const span = Math.min(Math.max(1, Number(s.span) || 1), USM_BLOCKS.length - startIdx);
+        byDay.get(day).push({
+          slot: s,
+          startIdx,
+          endIdx: startIdx + span,
+          typeKey: String(s.type || '').trim().toLowerCase(),
+          roomKey: normalizeRoomMatchKey(s.room),
+        });
+      }
+
+      const merged = [];
+      for (const entries of byDay.values()) {
+        entries.sort((a, b) => a.startIdx - b.startIdx || a.endIdx - b.endIdx);
+        const dayList = [];
+        for (const entry of entries) {
+          const prev = dayList.find(
+            item =>
+              item.typeKey === entry.typeKey &&
+              item.roomKey === entry.roomKey &&
+              entry.startIdx <= item.endIdx &&
+              entry.endIdx >= item.startIdx
+          );
+          if (prev) {
+            const newStart = Math.min(prev.startIdx, entry.startIdx);
+            const newEnd = Math.max(prev.endIdx, entry.endIdx);
+            prev.startIdx = newStart;
+            prev.endIdx = newEnd;
+            prev.slot.blockId = USM_BLOCKS[newStart].id;
+            prev.slot.span = newEnd - newStart;
+            if (!prev.slot.room && entry.slot.room) prev.slot.room = entry.slot.room;
+          } else {
+            dayList.push({ ...entry, slot: { ...entry.slot } });
+          }
+        }
+        for (const item of dayList) merged.push(item.slot);
+      }
+      course.slots = merged;
+    }
+    return courses;
+  }
+
   function mergeAuxCoursesIntoMain(courses) {
     const mains = [];
     const auxItems = [];
@@ -827,7 +886,7 @@
       warnings.push('Se omitieron bloques del domingo porque el tablero muestra hasta el sábado.');
     }
 
-    const mergedCourses = mergeAuxCoursesIntoMain(Array.from(bySigla.values()));
+    const mergedCourses = mergeAdjacentImportedSlots(mergeAuxCoursesIntoMain(Array.from(bySigla.values())));
 
     return {
       courses: mergedCourses,

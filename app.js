@@ -108,22 +108,100 @@
     return JSON.parse(JSON.stringify(DEFAULT_STATE));
   }
 
+  function normalizeRoomKey(room) {
+    return String(room || '')
+      .trim()
+      .replace(/^sala\s+/i, '')
+      .replace(/\s+/g, ' ')
+      .toLowerCase();
+  }
+
+  function mergeAdjacentSlotsInCourse(course) {
+    if (!course || !Array.isArray(course.slots) || course.slots.length < 2) return 0;
+
+    const byDay = new Map();
+    const other = [];
+    for (const s of course.slots) {
+      const startIdx = BLOCK_INDEX.get(s.blockId);
+      if (startIdx == null) {
+        other.push(s);
+        continue;
+      }
+      const day = Number(s.day);
+      if (!byDay.has(day)) byDay.set(day, []);
+      const span = Math.min(Math.max(1, Number(s.span) || 1), BLOCKS.length - startIdx);
+      byDay.get(day).push({
+        slot: s,
+        startIdx,
+        endIdx: startIdx + span,
+        typeKey: String(s.type || '').trim().toLowerCase(),
+        roomKey: normalizeRoomKey(s.room),
+      });
+    }
+
+    let mergedCount = 0;
+    const result = [...other];
+
+    for (const entries of byDay.values()) {
+      entries.sort((a, b) => a.startIdx - b.startIdx || a.endIdx - b.endIdx);
+      const dayMerged = [];
+
+      for (const entry of entries) {
+        const prev = dayMerged.find(
+          item =>
+            item.typeKey === entry.typeKey &&
+            item.roomKey === entry.roomKey &&
+            entry.startIdx <= item.endIdx &&
+            entry.endIdx >= item.startIdx
+        );
+        if (prev) {
+          const newStart = Math.min(prev.startIdx, entry.startIdx);
+          const newEnd = Math.max(prev.endIdx, entry.endIdx);
+          prev.startIdx = newStart;
+          prev.endIdx = newEnd;
+          prev.slot.blockId = BLOCKS[newStart].id;
+          prev.slot.span = newEnd - newStart;
+          if (!prev.slot.room && entry.slot.room) prev.slot.room = entry.slot.room;
+          mergedCount++;
+        } else {
+          dayMerged.push({ ...entry, slot: { ...entry.slot } });
+        }
+      }
+
+      for (const item of dayMerged) result.push(item.slot);
+    }
+
+    course.slots = result;
+    return mergedCount;
+  }
+
+  function mergeAllAdjacentSlots(coursesList = state.courses) {
+    let total = 0;
+    for (const c of coursesList || []) {
+      total += mergeAdjacentSlotsInCourse(c);
+    }
+    return total;
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return cloneDefault();
       const parsed = JSON.parse(raw);
-      return {
+      const loaded = {
         ...cloneDefault(),
         ...parsed,
         courses: Array.isArray(parsed.courses) ? parsed.courses : [],
       };
+      mergeAllAdjacentSlots(loaded.courses);
+      return loaded;
     } catch {
       return cloneDefault();
     }
   }
 
   function saveState() {
+    mergeAllAdjacentSlots(state.courses);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
