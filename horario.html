@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <link rel="stylesheet" href="styles.css?v=12" />
 </head>
 <body>
   <!-- Barra superior simétrica (PC y móvil) -->
@@ -16,6 +16,7 @@
       <button type="button" class="topbar-icon-btn" id="navToggleBtn" title="Menú" aria-label="Abrir menú" aria-expanded="false" aria-controls="navDrawer">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
       </button>
+      <h1 class="topbar-title">Mi Horario</h1>
     </div>
 
     <div class="topbar-center">
@@ -106,14 +107,6 @@
     <main class="main-area">
       <div class="canvas-wrapper">
         <section class="schedule-card" id="scheduleExportArea">
-          <div class="schedule-header">
-            <div>
-              <h2 class="schedule-title" id="displayTitle">Mi Horario Universitario</h2>
-              <p class="schedule-subtitle" id="displaySubtitle"></p>
-            </div>
-            <div class="schedule-meta" id="scheduleMeta"></div>
-          </div>
-
           <div class="schedule-scroll">
             <div class="schedule-board" id="scheduleBoard" aria-label="Horario semanal por bloques"></div>
           </div>
@@ -275,16 +268,6 @@
 
       <div class="modal-body">
         <div class="control-group">
-          <label for="scheduleTitleInput">Título del horario</label>
-          <input type="text" id="scheduleTitleInput" class="input" placeholder="Ej: Semestre 2027-1" maxlength="60" />
-        </div>
-
-        <div class="control-group">
-          <label for="scheduleSubtitleInput">Subtítulo (opcional)</label>
-          <input type="text" id="scheduleSubtitleInput" class="input" placeholder="Ej: Ingeniería Civil · Casa Central" maxlength="80" />
-        </div>
-
-        <div class="control-group">
           <label>Tema visual</label>
           <div class="segmented" id="themeSegmented">
             <button type="button" data-theme="light" class="active">Claro</button>
@@ -361,6 +344,6 @@
 
   <!-- Librería para exportar a PNG (opcional, con CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
-  <script src="app.js?v=11" defer></script>
+  <script src="app.js?v=12" defer></script>
 </body>
 </html>

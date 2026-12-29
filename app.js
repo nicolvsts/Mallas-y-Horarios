@@ -287,15 +287,6 @@
   function render() {
     document.documentElement.setAttribute('data-theme', state.theme);
 
-    const titleEl = document.getElementById('displayTitle');
-    if (titleEl) titleEl.textContent = state.title || 'Mi Horario Universitario';
-
-    const subEl = document.getElementById('displaySubtitle');
-    if (subEl) {
-      subEl.textContent = state.subtitle || '';
-      subEl.style.display = state.subtitle ? 'block' : 'none';
-    }
-
     const totalCourses = state.courses.length;
     const totalBlocks = state.courses.reduce(
       (acc, c) => acc + (c.slots || []).reduce((sAcc, s) => sAcc + (Number(s.span) || 1), 0),
@@ -305,10 +296,6 @@
     const statsEl = document.getElementById('summaryStats');
     if (statsEl) {
       statsEl.textContent = `${totalCourses} ${totalCourses === 1 ? 'asignatura' : 'asignaturas'} · ${totalBlocks} ${totalBlocks === 1 ? 'bloque' : 'bloques'}`;
-    }
-    const metaEl = document.getElementById('scheduleMeta');
-    if (metaEl) {
-      metaEl.textContent = `${totalCourses} ${totalCourses === 1 ? 'ramo' : 'ramos'} · ${totalBlocks} ${totalBlocks === 1 ? 'bloque' : 'bloques'}`;
     }
 
     // Botón "Añadir bloque" opaco e inactivo hasta que exista al menos 1 asignatura
@@ -904,11 +891,8 @@
   }
 
   function syncControls() {
-    const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
     const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = val; };
 
-    setVal('scheduleTitleInput', state.title);
-    setVal('scheduleSubtitleInput', state.subtitle);
     setChk('showSaturday', state.showSaturday);
     setChk('optShowType', state.showType);
     setChk('optShowRoom', state.showRoom);
@@ -1469,11 +1453,7 @@
         logging: false,
       });
 
-      const safeName = (state.title || 'horario')
-        .toLowerCase()
-        .replace(/[^a-z0-9áéíóúñ_-]+/gi, '-')
-        .replace(/^-|-$/g, '');
-      const filename = `${safeName || 'horario'}.png`;
+      const filename = 'mi-horario.png';
 
       let blob = await new Promise(resolve => {
         if (canvas.toBlob) canvas.toBlob(resolve, 'image/png');
@@ -1505,7 +1485,7 @@
     try {
       await navigator.share({
         files: [file],
-        title: state.title || 'Mi Horario Universitario',
+        title: 'Mi Horario',
       });
       return { ok: true, aborted: false };
     } catch (err) {
@@ -1713,16 +1693,6 @@
     on('closeCustomizeModalBtn', 'click', closeCustomizeModal);
     on('customizeModal', 'click', e => {
       if (e.target.id === 'customizeModal') closeCustomizeModal();
-    });
-    on('scheduleTitleInput', 'input', e => {
-      state.title = e.target.value;
-      saveState();
-      render();
-    });
-    on('scheduleSubtitleInput', 'input', e => {
-      state.subtitle = e.target.value;
-      saveState();
-      render();
     });
     document.querySelectorAll('#themeSegmented button').forEach(btn => {
       btn.addEventListener('click', () => {
