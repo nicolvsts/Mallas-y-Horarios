@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=12" />
+  <link rel="stylesheet" href="styles.css?v=13" />
 </head>
 <body>
   <!-- Barra superior simétrica (PC y móvil) -->
@@ -28,6 +28,11 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         <span>Añadir bloque</span>
       </button>
+      <button type="button" class="btn btn-primary btn-topbar" id="importSigaPdfBtn" title="Importar horario desde PDF de SIGA">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="8 11 12 15 16 11"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+        <span>Importar</span>
+      </button>
+      <input type="file" id="importSigaPdfInput" accept="application/pdf,.pdf" hidden />
     </div>
 
     <div class="topbar-side topbar-right">
@@ -339,11 +344,46 @@
     </div>
   </div>
 
+  <!-- Modal 6: Progreso de lectura de PDF SIGA -->
+  <div class="modal-overlay" id="importProgressModal" hidden aria-modal="true" role="dialog" aria-labelledby="importProgressTitle">
+    <div class="modal modal-sm import-progress-modal">
+      <div class="modal-body import-progress-body">
+        <div class="import-spinner" aria-hidden="true"></div>
+        <h3 id="importProgressTitle" class="import-progress-title">Leyendo horario PDF…</h3>
+        <p id="importProgressText" class="import-progress-sub">Extrayendo asignaturas y bloques…</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 7: Confirmar reemplazo o fusión al importar horario SIGA -->
+  <div class="modal-overlay" id="importConfirmModal" hidden aria-modal="true" role="dialog" aria-labelledby="importConfirmTitle">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3 id="importConfirmTitle">Importar horario</h3>
+        <button type="button" class="icon-btn" id="closeImportConfirmBtn" aria-label="Cerrar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body import-confirm-body">
+        <p class="import-confirm-summary" id="importConfirmSummary"></p>
+        <p class="import-confirm-question">
+          Ya tienes asignaturas o bloques en tu horario actual. ¿Deseas reemplazar todo el horario actual o agregarlos al que ya tienes?
+        </p>
+        <div class="import-confirm-actions">
+          <button type="button" class="btn btn-primary btn-block" id="importReplaceBtn">Reemplazar horario actual</button>
+          <button type="button" class="btn btn-secondary btn-block" id="importMergeBtn">Agregar al horario actual</button>
+          <button type="button" class="btn btn-danger-ghost btn-block" id="importCancelBtn">Cancelar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast de notificaciones -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <!-- Librería para exportar a PNG (opcional, con CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
-  <script src="app.js?v=12" defer></script>
+  <script src="siga-pdf-import.js?v=1" defer></script>
+  <script src="app.js?v=13" defer></script>
 </body>
 </html>

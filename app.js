@@ -14,6 +14,8 @@
     { id: 6, name: 'Sábado' },
   ];
 
+  const BASE_BLOCK_COUNT = 8;
+
   const BLOCKS = [
     { id: '1-2',   label: '1-2',   time: '08:15 - 09:25' },
     { id: '3-4',   label: '3-4',   time: '09:40 - 10:50' },
@@ -23,6 +25,8 @@
     { id: '11-12', label: '11-12', time: '16:05 - 17:15' },
     { id: '13-14', label: '13-14', time: '17:30 - 18:40' },
     { id: '15-16', label: '15-16', time: '18:50 - 20:00' },
+    { id: '17-18', label: '17-18', time: '20:10 - 21:20' },
+    { id: '19-20', label: '19-20', time: '21:30 - 22:40' },
   ];
 
   const BLOCK_INDEX = new Map(BLOCKS.map((b, i) => [b.id, i]));
@@ -71,6 +75,7 @@
   let dragPayload = null;
   let suppressNextBlockClick = false;
   let pendingShare = null; // { file, blob, blobUrl, filename }
+  let pendingSigaImport = null; // resultado parseado pendiente de confirmar reemplazo/fusión
 
   /* ===========================
      Bloqueo de scroll de fondo cuando hay ventanas/menús abiertos
@@ -84,6 +89,8 @@
       'slotModal',
       'customizeModal',
       'exportReadyModal',
+      'importProgressModal',
+      'importConfirmModal',
     ];
     const anyModalOpen = modalIds.some(id => {
       const el = document.getElementById(id);
@@ -186,9 +193,23 @@
     return DAYS.filter(d => (d.id === 6 ? state.showSaturday : true));
   }
 
+  function getVisibleBlocks() {
+    let needed = BASE_BLOCK_COUNT;
+    for (const c of state.courses) {
+      for (const s of c.slots || []) {
+        const idx = BLOCK_INDEX.get(s.blockId);
+        if (idx == null) continue;
+        const end = idx + Math.max(1, Number(s.span) || 1);
+        if (end > needed) needed = Math.min(BLOCKS.length, end);
+      }
+    }
+    return BLOCKS.slice(0, needed);
+  }
+
   function getClampedSpan(startIdx, rawSpan) {
     const span = Math.max(1, Number(rawSpan) || 1);
-    return Math.min(span, BLOCKS.length - startIdx);
+    const maxLen = Math.max(BASE_BLOCK_COUNT, getVisibleBlocks().length);
+    return Math.min(span, Math.max(1, BLOCKS.length - startIdx), Math.max(1, maxLen - startIdx));
   }
 
   function getBlockRangeLabel(startIdx, span) {
@@ -464,10 +485,12 @@
       board.appendChild(thDay);
     }
 
+    const visibleBlocks = getVisibleBlocks();
+
     // Columna fija de Horas
     const horaCol = document.createElement('div');
     horaCol.className = 'fixed-col';
-    for (const blk of BLOCKS) {
+    for (const blk of visibleBlocks) {
       const cell = document.createElement('div');
       cell.className = `cell-hora${blk.afterLunch ? ' after-lunch' : ''}`;
       cell.textContent = blk.time;
@@ -478,7 +501,7 @@
     // Columna fija de Bloques
     const bloqueCol = document.createElement('div');
     bloqueCol.className = 'fixed-col';
-    for (const blk of BLOCKS) {
+    for (const blk of visibleBlocks) {
       const cell = document.createElement('div');
       cell.className = `cell-bloque${blk.afterLunch ? ' after-lunch' : ''}`;
       cell.textContent = blk.label;
@@ -514,8 +537,8 @@
       col.dataset.day = String(day.id);
 
       const cellEls = [];
-      for (let idx = 0; idx < BLOCKS.length; idx++) {
-        const blk = BLOCKS[idx];
+      for (let idx = 0; idx < visibleBlocks.length; idx++) {
+        const blk = visibleBlocks[idx];
         const cell = document.createElement('div');
         cell.className = `slot-cell${blk.afterLunch ? ' after-lunch' : ''}`;
         cell.dataset.day = String(day.id);
@@ -674,7 +697,7 @@
   function startBlockResize(downEvent, ev, cardEl, dayCells, colors) {
     const startY = downEvent.clientY;
     const origSpan = ev.span;
-    const maxSpan = BLOCKS.length - ev.startIdx;
+    const maxSpan = getVisibleBlocks().length - ev.startIdx;
     let currentSpan = origSpan;
     let moved = false;
 
@@ -1221,7 +1244,7 @@
       );
       buildWheel(
         document.getElementById('blockWheel'),
-        BLOCKS.map(b => ({ value: b.id, label: b.label })),
+        getVisibleBlocks().map(b => ({ value: b.id, label: b.label })),
         validBlk.id,
         val => { slotModalState.blockId = String(val); }
       );
@@ -1595,6 +1618,162 @@
   }
 
   /* ===========================
+     Importar horario SIGA (PDF)
+     =========================== */
+  function normalizeCourseKey(name) {
+    return String(name || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function pickNextColor(usedColors) {
+    for (const c of PALETTE) {
+      if (!usedColors.has(c.toLowerCase())) {
+        usedColors.add(c.toLowerCase());
+        return c;
+      }
+    }
+    return PALETTE[usedColors.size % PALETTE.length];
+  }
+
+  function setImportProgressOpen(open, statusText = '') {
+    const modal = document.getElementById('importProgressModal');
+    const txt = document.getElementById('importProgressText');
+    if (txt && statusText) txt.textContent = statusText;
+    if (modal) modal.hidden = !open;
+    syncScrollLock();
+  }
+
+  function openImportConfirmModal(parsed) {
+    pendingSigaImport = parsed;
+    const modal = document.getElementById('importConfirmModal');
+    const summary = document.getElementById('importConfirmSummary');
+    if (summary) {
+      const nCourses = parsed.courses.length;
+      const nSlots = parsed.totalSlots;
+      summary.textContent = `Se encontraron ${nCourses} ${nCourses === 1 ? 'asignatura' : 'asignaturas'} y ${nSlots} ${nSlots === 1 ? 'bloque' : 'bloques'} en el PDF.`;
+    }
+    if (modal) modal.hidden = false;
+    syncScrollLock();
+  }
+
+  function closeImportConfirmModal() {
+    pendingSigaImport = null;
+    const modal = document.getElementById('importConfirmModal');
+    if (modal) modal.hidden = true;
+    syncScrollLock();
+  }
+
+  function applyImportedSchedule(parsed, mode) {
+    if (!parsed || !Array.isArray(parsed.courses) || !parsed.courses.length) return;
+
+    const usedColors = new Set(
+      mode === 'merge' ? state.courses.map(c => String(c.color || '').toLowerCase()) : []
+    );
+
+    if (mode === 'replace') {
+      state.courses = parsed.courses.map(imp => ({
+        id: uid('course'),
+        name: imp.name,
+        professor: imp.professor || '',
+        color: pickNextColor(usedColors),
+        slots: (imp.slots || []).map(s => ({
+          id: uid('slot'),
+          day: Number(s.day),
+          blockId: s.blockId,
+          span: Math.max(1, Number(s.span) || 1),
+          type: s.type || '',
+          room: s.room || '',
+        })),
+      }));
+    } else {
+      const byName = new Map(state.courses.map(c => [normalizeCourseKey(c.name), c]));
+      for (const imp of parsed.courses) {
+        const key = normalizeCourseKey(imp.name);
+        let existing = byName.get(key);
+        if (!existing) {
+          existing = {
+            id: uid('course'),
+            name: imp.name,
+            professor: imp.professor || '',
+            color: pickNextColor(usedColors),
+            slots: [],
+          };
+          state.courses.push(existing);
+          byName.set(key, existing);
+        } else if (!existing.professor && imp.professor) {
+          existing.professor = imp.professor;
+        }
+
+        if (!Array.isArray(existing.slots)) existing.slots = [];
+        for (const s of imp.slots || []) {
+          const dup = existing.slots.some(
+            ex => Number(ex.day) === Number(s.day) && ex.blockId === s.blockId && Number(ex.span || 1) === Number(s.span || 1)
+          );
+          if (!dup) {
+            existing.slots.push({
+              id: uid('slot'),
+              day: Number(s.day),
+              blockId: s.blockId,
+              span: Math.max(1, Number(s.span) || 1),
+              type: s.type || '',
+              room: s.room || '',
+            });
+          }
+        }
+      }
+    }
+
+    if (parsed.hasSaturday) {
+      state.showSaturday = true;
+    }
+
+    saveState();
+    render();
+
+    const nCourses = parsed.courses.length;
+    const nSlots = parsed.totalSlots;
+    const actionLabel = mode === 'replace' ? 'Horario importado' : 'Horario agregado';
+    const warnSuffix = parsed.warnings && parsed.warnings.length ? ` · ${parsed.warnings[0]}` : '';
+    showToast(`${actionLabel}: ${nCourses} ${nCourses === 1 ? 'asignatura' : 'asignaturas'} · ${nSlots} ${nSlots === 1 ? 'bloque' : 'bloques'}${warnSuffix}`);
+  }
+
+  async function handleSigaPdfFileSelected(file) {
+    if (!file) return;
+    if (!window.SigaPdfImporter || typeof window.SigaPdfImporter.parseSigaPdfFile !== 'function') {
+      showToast('El importador de PDF aún no está listo. Intenta de nuevo.');
+      return;
+    }
+
+    const importBtn = document.getElementById('importSigaPdfBtn');
+    if (importBtn) importBtn.disabled = true;
+    setImportProgressOpen(true, 'Abriendo PDF de SIGA…');
+
+    try {
+      const parsed = await window.SigaPdfImporter.parseSigaPdfFile(file, msg => {
+        setImportProgressOpen(true, msg);
+      });
+      setImportProgressOpen(false);
+
+      const hasExisting = state.courses.length > 0;
+      if (!hasExisting) {
+        applyImportedSchedule(parsed, 'replace');
+      } else {
+        openImportConfirmModal(parsed);
+      }
+    } catch (err) {
+      setImportProgressOpen(false);
+      const msg = err && err.message ? err.message : 'No se pudo leer el archivo PDF.';
+      showToast(msg);
+    } finally {
+      if (importBtn) importBtn.disabled = false;
+    }
+  }
+
+  /* ===========================
      Eventos e inicialización
      =========================== */
   function bindEvents() {
@@ -1635,6 +1814,38 @@
         room: '',
         useWheels: true,
       });
+    });
+
+    on('importSigaPdfBtn', 'click', () => {
+      setNavOpen(false);
+      setExportPopoverOpen(false);
+      const input = document.getElementById('importSigaPdfInput');
+      if (input) {
+        input.value = '';
+        input.click();
+      }
+    });
+
+    on('importSigaPdfInput', 'change', e => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (file) handleSigaPdfFileSelected(file);
+    });
+
+    on('closeImportConfirmBtn', 'click', closeImportConfirmModal);
+    on('importCancelBtn', 'click', closeImportConfirmModal);
+    on('importConfirmModal', 'click', e => {
+      if (e.target.id === 'importConfirmModal') closeImportConfirmModal();
+    });
+    on('importReplaceBtn', 'click', () => {
+      const data = pendingSigaImport;
+      closeImportConfirmModal();
+      if (data) applyImportedSchedule(data, 'replace');
+    });
+    on('importMergeBtn', 'click', () => {
+      const data = pendingSigaImport;
+      closeImportConfirmModal();
+      if (data) applyImportedSchedule(data, 'merge');
     });
 
     // Menú exportar / compartir
@@ -1770,12 +1981,14 @@
       const exportPopover = document.getElementById('exportPopover');
       const drawer = document.getElementById('navDrawer');
       const exportReady = document.getElementById('exportReadyModal');
+      const importConfirm = document.getElementById('importConfirmModal');
       const slotModal = document.getElementById('slotModal');
       const courseModal = document.getElementById('courseModal');
       const mgrModal = document.getElementById('coursesManagerModal');
       const custModal = document.getElementById('customizeModal');
 
       if (exportPopover && !exportPopover.hidden) setExportPopoverOpen(false);
+      else if (importConfirm && !importConfirm.hidden) closeImportConfirmModal();
       else if (exportReady && !exportReady.hidden) closeExportReadyModal();
       else if (slotModal && !slotModal.hidden) closeSlotModal();
       else if (courseModal && !courseModal.hidden) closeCourseModal();

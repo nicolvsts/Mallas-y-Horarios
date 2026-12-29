@@ -1270,6 +1270,77 @@ label.btn,
   gap: 8px;
 }
 
+/* Modales de importación de horario PDF (SIGA) */
+.import-progress-modal {
+  max-width: 340px;
+}
+
+.import-progress-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 26px 22px;
+}
+
+.import-spinner {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid var(--border);
+  border-top-color: var(--primary);
+  animation: importSpin 0.8s linear infinite;
+}
+
+@keyframes importSpin {
+  to { transform: rotate(360deg); }
+}
+
+.import-progress-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.import-progress-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.import-confirm-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.import-confirm-summary {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.import-confirm-question {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.import-confirm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
 .slot-modal-heading {
   display: flex;
   align-items: center;
@@ -1431,7 +1502,7 @@ label.btn,
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 720px) {
   :root {
     --topbar-height: 98px;
   }
@@ -1458,7 +1529,7 @@ label.btn,
     grid-column: 1 / -1;
     grid-row: 2;
     width: 100%;
-    gap: 8px;
+    gap: 6px;
   }
 
   .topbar-title {
@@ -1466,11 +1537,27 @@ label.btn,
   }
 
   .topbar-center .btn-topbar {
-    flex: 1;
-    max-width: 190px;
+    flex: 1 1 auto;
+    max-width: 165px;
     justify-content: center;
-    padding: 8px 10px;
-    font-size: 12.5px;
+    padding: 7px 9px;
+    font-size: 12px;
+    gap: 5px;
+    white-space: nowrap;
+  }
+
+  .topbar-center .btn-topbar svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 400px) {
+  .topbar-center .btn-topbar {
+    padding: 7px 7px;
+    font-size: 11.5px;
+    gap: 4px;
   }
 }
 
