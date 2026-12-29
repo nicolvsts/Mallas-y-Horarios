@@ -1787,6 +1787,7 @@
       const drawer = document.getElementById('navDrawer');
       setNavOpen(!(drawer && drawer.classList.contains('open')));
     });
+    on('navCloseBtn', 'click', () => setNavOpen(false));
     on('navBackdrop', 'click', () => setNavOpen(false));
     on('openCustomizeBtn', 'click', () => {
       setNavOpen(false);
