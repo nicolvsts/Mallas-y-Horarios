@@ -465,7 +465,7 @@
     const visibleDays = getVisibleDays();
     board.innerHTML = '';
     board.style.setProperty('--block-height', `${BLOCK_HEIGHT}px`);
-    board.style.gridTemplateColumns = `118px 76px repeat(${visibleDays.length}, minmax(0, 1fr))`;
+    board.style.gridTemplateColumns = `114px 72px repeat(${visibleDays.length}, minmax(156px, 1fr))`;
 
     // Encabezados fijos
     const thHora = document.createElement('div');
@@ -1421,7 +1421,7 @@
       return null;
     }
 
-    const exportWidth = state.showSaturday ? 1240 : 1080;
+    const exportWidth = state.showSaturday ? 1320 : 1140;
     const bgSurface = getComputedStyle(document.documentElement).getPropertyValue('--bg-surface').trim() || '#ffffff';
 
     // Clon fuera de pantalla con ancho completo de escritorio para exportar todo el horario sin recortes en móvil

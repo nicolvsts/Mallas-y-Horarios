@@ -176,7 +176,7 @@ label.btn,
   align-items: center;
   justify-content: center;
   gap: 10px;
-  max-width: 1240px;
+  max-width: 1360px;
   margin: 0 auto 16px;
 }
 
@@ -767,7 +767,7 @@ label.btn,
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
   padding: 20px;
-  max-width: 1240px;
+  max-width: 1360px;
   margin: 0 auto;
 }
 
@@ -782,7 +782,7 @@ label.btn,
   --block-height: 96px;
   display: grid;
   width: 100%;
-  min-width: 720px;
+  min-width: fit-content;
   background: var(--bg-surface);
 }
 
