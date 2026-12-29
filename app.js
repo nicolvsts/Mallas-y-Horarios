@@ -1694,6 +1694,9 @@
       for (const imp of parsed.courses) {
         const key = normalizeCourseKey(imp.name);
         let existing = byName.get(key);
+        if (!existing && imp.auxBaseName) {
+          existing = byName.get(normalizeCourseKey(imp.auxBaseName));
+        }
         if (!existing) {
           existing = {
             id: uid('course'),

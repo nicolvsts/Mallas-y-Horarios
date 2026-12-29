@@ -120,7 +120,7 @@
         const bare = word.replace(/^[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9]+|[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9]+$/g, '');
         const upperBare = bare.toUpperCase();
         const isFirst = idx === 0 || prevEndedSentence;
-        prevEndedSentence = /[:.!?]$/.test(word);
+        prevEndedSentence = /[:!?]$/.test(word);
 
         if (UPPER_TOKENS.has(upperBare)) {
           return word.toUpperCase();
@@ -217,7 +217,7 @@
       }
     }
 
-    // 2. Intentar por lista de números de bloque (ej. "11-12-13-14", "3-4", "1-2")
+    // 2. Intentar por lista de números de bloque (ej. "3-4-5-6", "11-12-13-14", "1-2")
     let numResult = null;
     const withoutTime = clean.replace(/\(?\d{1,2}\s*[:.]\s*\d{2}\s*[-–—]\s*\d{1,2}\s*[:.]\s*\d{2}\)?/g, ' ');
     const blockSeqMatch = withoutTime.match(/\b(\d{1,2}(?:\s*[-–]\s*\d{1,2})+)\b/);
@@ -226,7 +226,12 @@
         .split(/[-–]/)
         .map(n => Number(n.trim()))
         .filter(n => Number.isFinite(n) && n >= 1 && n <= 20);
-      if (nums.length >= 2) {
+      const isConsecutive =
+        nums.length >= 2 &&
+        nums[0] % 2 === 1 &&
+        nums[nums.length - 1] % 2 === 0 &&
+        nums.every((v, idx) => idx === 0 || v === nums[idx - 1] + 1);
+      if (isConsecutive) {
         const first = nums[0];
         const last = nums[nums.length - 1];
         const startPairIdx = Math.floor((first - 1) / 2);
@@ -240,8 +245,90 @@
       }
     }
 
-    // Preferir timeResult (casi inmune a fallos de OCR en "3-4"/"5-6") y usar numResult como respaldo
-    return timeResult || numResult;
+    // Priorizar secuencia consecutiva de bloques (en SIGA, ej. "3-4-5-6" puede traer solo la hora del último bloque)
+    // y usar el rango horario como respaldo cuando OCR no leyó bien los números de bloque.
+    return numResult || timeResult;
+  }
+
+  function normalizeMatchKey(str) {
+    return stripAccents(str)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function detectAuxCourseInfo(course) {
+    const rawName = String(course.name || '').trim();
+    const norm = stripAccents(rawName).toLowerCase();
+
+    let match = norm.match(/^ayudantia(?:\s+de)?\s*[:\-–—]?\s+(.+)$/);
+    if (!match) match = norm.match(/^ayud\.?(?:\s+de)?\s*[:\-–—]?\s+(.+)$/);
+    if (match) {
+      const baseNameNorm = normalizeMatchKey(match[1]);
+      const baseSigla = /^[A-Z]{2,5}\d{2,5}Y$/i.test(course.sigla || '')
+        ? course.sigla.slice(0, -1).toUpperCase()
+        : '';
+      return { auxType: 'Ayudantía', baseNameNorm, baseSigla };
+    }
+
+    match = norm.match(/^laboratorio(?:\s+de)?\s*[:\-–—]?\s+(.+)$/);
+    if (!match) match = norm.match(/^lab\.?(?:\s+de)?\s*[:\-–—]?\s+(.+)$/);
+    if (match) {
+      const baseNameNorm = normalizeMatchKey(match[1]);
+      const baseSigla = /^[A-Z]{2,5}\d{2,5}L$/i.test(course.sigla || '')
+        ? course.sigla.slice(0, -1).toUpperCase()
+        : '';
+      return { auxType: 'Laboratorio', baseNameNorm, baseSigla };
+    }
+
+    return null;
+  }
+
+  function mergeAuxCoursesIntoMain(courses) {
+    const mains = [];
+    const auxItems = [];
+
+    for (const c of courses) {
+      const info = detectAuxCourseInfo(c);
+      if (info) {
+        auxItems.push({ course: c, info });
+      } else {
+        mains.push(c);
+      }
+    }
+
+    const unmatchedAux = [];
+    for (const { course: auxCourse, info } of auxItems) {
+      const target =
+        mains.find(m => info.baseNameNorm && normalizeMatchKey(m.name) === info.baseNameNorm) ||
+        mains.find(m => info.baseSigla && String(m.sigla || '').toUpperCase() === info.baseSigla);
+
+      if (target) {
+        for (const s of auxCourse.slots) {
+          const dup = target.slots.find(
+            ex => ex.day === s.day && ex.blockId === s.blockId && ex.span === s.span
+          );
+          if (dup) {
+            dup.type = info.auxType;
+            if (!dup.room && s.room) dup.room = s.room;
+          } else {
+            target.slots.push({ ...s, type: info.auxType });
+          }
+        }
+      } else {
+        // Sin ramo principal en el mismo PDF: conservar como ramo con sus bloques tipados
+        // y guardar metadatos para intentar fusionar si el usuario agrega sobre un horario existente
+        unmatchedAux.push({
+          ...auxCourse,
+          auxType: info.auxType,
+          auxBaseName: info.baseNameNorm,
+          slots: auxCourse.slots.map(s => ({ ...s, type: info.auxType })),
+        });
+      }
+    }
+
+    return [...mains, ...unmatchedAux];
   }
 
   function median(arr, fallback) {
@@ -740,8 +827,10 @@
       warnings.push('Se omitieron bloques del domingo porque el tablero muestra hasta el sábado.');
     }
 
+    const mergedCourses = mergeAuxCoursesIntoMain(Array.from(bySigla.values()));
+
     return {
-      courses: Array.from(bySigla.values()),
+      courses: mergedCourses,
       warnings,
       hasSaturday,
       hasSunday,
