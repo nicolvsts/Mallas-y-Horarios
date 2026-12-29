@@ -279,42 +279,108 @@
       const page = await pdf.getPage(p);
       const vp = page.getViewport({ scale: 1 });
       const tc = await page.getTextContent();
-      const items = [];
+      const rawSpans = [];
 
       for (const raw of tc.items) {
-        const str = String(raw.str || '').trim();
-        if (!str) continue;
-        totalChars += str.length;
+        const str = String(raw.str || '');
+        if (!str.trim()) continue;
+        totalChars += str.trim().length;
         const x = Number(raw.transform[4]) || 0;
-        const y = vp.height - (Number(raw.transform[5]) || 0);
+        const yBaseline = vp.height - (Number(raw.transform[5]) || 0);
         const w = Math.max(0, Number(raw.width) || 0);
-        const h = Math.max(6, Math.abs(Number(raw.height) || Number(raw.transform[3]) || 10));
+        const h = Math.max(5, Math.abs(Number(raw.height) || Number(raw.transform[3]) || 9));
+        rawSpans.push({
+          x,
+          xEnd: x + w,
+          y: yBaseline - h * 0.8,
+          yEnd: yBaseline + h * 0.2,
+          yBaseline,
+          h,
+          str,
+        });
+      }
 
-        // Dividir en tokens por espacio preservando posiciones aproximadas para unificar con el flujo OCR
-        const tokens = str.split(/\s+/).filter(Boolean);
-        if (tokens.length === 1) {
-          items.push({ page: p, x, xEnd: x + w, y: y - h * 0.8, yEnd: y + h * 0.2, pageW: vp.width, pageH: vp.height, text: tokens[0] });
+      // 1) Agrupar spans nativos que comparten la misma línea base
+      rawSpans.sort((a, b) => a.yBaseline - b.yBaseline || a.x - b.x);
+      const spanLines = [];
+      for (const sp of rawSpans) {
+        const last = spanLines[spanLines.length - 1];
+        const lineTol = last ? Math.max(2, Math.min(last.h, sp.h) * 0.45) : 3;
+        if (last && Math.abs(sp.yBaseline - last.yBaseline) <= lineTol) {
+          last.spans.push(sp);
         } else {
-          const totalLen = Math.max(1, str.length);
-          let offset = 0;
-          for (const tok of tokens) {
-            const pos = str.indexOf(tok, offset);
-            const relStart = Math.max(0, pos) / totalLen;
-            const relEnd = (Math.max(0, pos) + tok.length) / totalLen;
+          spanLines.push({ yBaseline: sp.yBaseline, h: sp.h, spans: [sp] });
+        }
+      }
+
+      // 2) Fusionar runs pegados (ej. Chrome/Android divide acentos: "Mi"+"é"+"rcoles", "MEC"+"Á"+"NICA", "INGENIER"+"Í"+"A")
+      const items = [];
+      for (const sl of spanLines) {
+        sl.spans.sort((a, b) => a.x - b.x);
+        const fused = [];
+        for (const sp of sl.spans) {
+          const prev = fused[fused.length - 1];
+          if (prev) {
+            const gap = sp.x - prev.xEnd;
+            const minH = Math.min(prev.h, sp.h);
+            const touchTol = Math.max(1.4, minH * 0.25);
+            const prevEndsSpace = /\s$/.test(prev.str);
+            const curStartsSpace = /^\s/.test(sp.str);
+            const isSplitAccent =
+              /^[ÁÉÍÓÚÜÑáéíóúüñ]$/.test(sp.str.trim()) ||
+              /^[ÁÉÍÓÚÜÑáéíóúüñ]$/.test(prev.str.trim());
+            const effectiveTol = isSplitAccent ? Math.max(touchTol, minH * 0.55) : touchTol;
+            if (!prevEndsSpace && !curStartsSpace && gap <= effectiveTol && gap >= -minH * 0.6) {
+              prev.str += sp.str;
+              prev.xEnd = Math.max(prev.xEnd, sp.xEnd);
+              prev.y = Math.min(prev.y, sp.y);
+              prev.yEnd = Math.max(prev.yEnd, sp.yEnd);
+              continue;
+            }
+          }
+          fused.push({ ...sp });
+        }
+
+        // 3) Dividir en palabras limpias por espacios reales preservando posiciones
+        for (const run of fused) {
+          const trimmed = run.str.trim();
+          if (!trimmed) continue;
+          const tokens = trimmed.split(/\s+/).filter(Boolean);
+          const runW = Math.max(0, run.xEnd - run.x);
+          if (tokens.length === 1) {
             items.push({
               page: p,
-              x: x + w * relStart,
-              xEnd: x + w * relEnd,
-              y: y - h * 0.8,
-              yEnd: y + h * 0.2,
+              x: run.x,
+              xEnd: run.xEnd,
+              y: run.y,
+              yEnd: run.yEnd,
               pageW: vp.width,
               pageH: vp.height,
-              text: tok,
+              text: tokens[0],
             });
-            offset = Math.max(0, pos) + tok.length;
+          } else {
+            const totalLen = Math.max(1, trimmed.length);
+            let offset = 0;
+            for (const tok of tokens) {
+              const pos = trimmed.indexOf(tok, offset);
+              const relStart = Math.max(0, pos) / totalLen;
+              const relEnd = (Math.max(0, pos) + tok.length) / totalLen;
+              items.push({
+                page: p,
+                x: run.x + runW * relStart,
+                xEnd: run.x + runW * relEnd,
+                y: run.y,
+                yEnd: run.yEnd,
+                pageW: vp.width,
+                pageH: vp.height,
+                text: tok,
+              });
+              offset = Math.max(0, pos) + tok.length;
+            }
           }
         }
       }
+
       pages.push({ page: p, width: vp.width, height: vp.height, items });
     }
     return { pages, totalChars };
@@ -376,7 +442,7 @@
     for (const pg of pages) {
       const leftLines = groupItemsIntoLines(
         pg.items.filter(it => it.x < pg.width * 0.35 && it.y > pg.height * 0.08),
-        Math.max(8, pg.height * 0.008)
+        Math.max(2.5, pg.height * 0.0052)
       );
       for (const ln of leftLines) {
         const norm = stripAccents(ln.text).toLowerCase();
@@ -395,22 +461,24 @@
     for (const pg of pages) {
       if (pg.page < startPage) continue;
       const minY = pg.page === startPage && foundDetalleHeader
-        ? pg.height * (startYNorm + 0.025)
+        ? pg.height * (startYNorm + 0.022)
         : pg.height * 0.042;
-      // Permitir texto hasta 0.955 para no cortar encabezados de día al final de la página (ej. "Miércoles")
+      // Permitir texto hasta 0.958 para no cortar encabezados de día al final de la página (ej. "Miércoles")
       const maxYDefault = pg.height * 0.958;
 
       // Detectar pie legal de SIGA ("La información presentada en SIGA...") o pie de impresión URL
       let stopY = maxYDefault;
-      const allLines = groupItemsIntoLines(pg.items, Math.max(8, pg.height * 0.008));
+      const allLines = groupItemsIntoLines(pg.items, Math.max(2.5, pg.height * 0.0052));
       for (const ln of allLines) {
         if (ln.y <= minY) continue;
         const norm = stripAccents(ln.text).toLowerCase();
         if (
-          /informacion\s+presentada\s+en\s+siga/.test(norm) ||
-          /documentacion\s+oficial\s+es\s+emitida/.test(norm) ||
-          /universidad\s+tecnica\s+federico/.test(norm) ||
-          (ln.y > pg.height * 0.945 && (/https?:\/\/|siga\.usm\.cl|\b\d+\/\d+\b/.test(norm)))
+          /informaci\s*o\s*n\s+presentada\s+en\s+siga/.test(norm) ||
+          /presentada\s+en\s+siga\s+es\s+referencial/.test(norm) ||
+          /documentaci\s*o\s*n\s+oficial\s+es\s+emitida/.test(norm) ||
+          /secretar\s*i\s*a\s+de\s+estudios/.test(norm) ||
+          /federico\s+santa\s+mar/.test(norm) ||
+          (ln.y > pg.height * 0.94 && (/https?:\/\/|siga\.usm\.cl|\b\d+\/\d+\b/.test(norm)))
         ) {
           stopY = Math.min(stopY, ln.y - pg.height * 0.008);
         }
@@ -426,41 +494,57 @@
     const siglaStartNorms = [];
     const parStartNorms = [];
     const campusStartNorms = [];
+    let parHeaderNorm = null;
+    let deptHeaderNorm = null;
     let profHeaderNorm = null;
 
     for (const it of allItems) {
       const xn = it.x / it.pageW;
       const xen = it.xEnd / it.pageW;
-      if (/^\(?\d{1,2}[:.]\d{2}[-–—]\d{1,2}[:.]\d{2}\)?$/.test(it.text) && xn < 0.2) {
+      if (/^\(?\d{1,2}[:.]\d{2}[-–—]\d{1,2}[:.]\d{2}\)?$/.test(it.text) && xn < 0.25) {
         timeEndNorms.push(xen);
       }
-      if (isCourseSigla(it.text) && xn >= 0.08 && xn <= 0.26) {
+      if (isCourseSigla(it.text) && xn >= 0.07 && xn <= 0.30) {
         siglaStartNorms.push(xn);
       }
-      if (/^\d{1,3}$/.test(it.text) && xn >= 0.36 && xn <= 0.52) {
+      if (/^\d{1,3}$/.test(it.text) && xn >= 0.34 && xn <= 0.72) {
         parStartNorms.push(xn);
       }
       const normWord = stripAccents(it.text).toLowerCase();
-      if ((normWord === 'santiago' || normWord === 'casa' || normWord === 'vina' || normWord === 'concepcion' || normWord === 'vitacura' || normWord === 'campus/sede') && xn >= 0.68 && xn <= 0.88) {
+      if ((normWord === 'santiago' || normWord === 'casa' || normWord === 'vina' || normWord === 'concepcion' || normWord === 'vitacura' || normWord === 'campus/sede') && xn >= 0.60 && xn <= 0.94) {
         campusStartNorms.push(xn);
       }
-      if (normWord === 'profesor' && xn >= 0.55 && xn <= 0.76) {
+      if (/^par\.?$/.test(normWord) && xn >= 0.34 && xn <= 0.72) {
+        parHeaderNorm = xn;
+      }
+      if (normWord === 'departamento' && xn >= 0.40 && xn <= 0.78) {
+        deptHeaderNorm = xn;
+      }
+      if (normWord === 'profesor' && xn >= 0.50 && xn <= 0.86) {
         profHeaderNorm = xn;
       }
     }
 
     const xSigla = median(siglaStartNorms, 0.128);
-    const xLeftEnd = Math.min(xSigla - 0.005, Math.max(median(timeEndNorms, 0.112) + 0.008, 0.115));
-    const xParStart = median(parStartNorms, 0.408) - 0.012;
+    // Límite estricto entre columna izquierda (Bloque/Hora) y Asignatura (SIGLA y "sala"): siempre < xSigla
+    const xTimeEnd = median(timeEndNorms, xSigla - 0.015);
+    const xCourseStart = xTimeEnd < xSigla - 0.004
+      ? (xTimeEnd + xSigla) / 2
+      : xSigla - 0.008;
+    const xParStart = (parStartNorms.length ? median(parStartNorms, 0.408) : (parHeaderNorm ?? 0.408)) - 0.012;
     const xCampusStart = median(campusStartNorms, 0.785) - 0.012;
-    const xProfStart = profHeaderNorm != null ? profHeaderNorm - 0.018 : Math.max(xParStart + 0.2, xCampusStart - 0.165);
+    // En el encabezado "Profesor" viene centrado en su columna; el nombre del profesor va alineado a la izquierda
+    const xProfDefault = Math.max(xParStart + 0.19, xCampusStart - 0.165);
+    const xProfStart = profHeaderNorm != null
+      ? Math.max(xParStart + 0.16, Math.min(profHeaderNorm - 0.055, xProfDefault))
+      : (deptHeaderNorm != null ? Math.max(deptHeaderNorm + 0.11, xProfDefault) : xProfDefault);
 
     // 4. Extraer entradas secuencialmente conservando el día entre páginas
     let currentDay = null;
     const rawEntries = [];
 
     for (const pg of activePages) {
-      const yTol = Math.max(8, pg.height * 0.008);
+      const yTol = Math.max(2.5, pg.height * 0.0052);
 
       // Filtrar encabezado de tabla ("Bloque | Asignatura | Par. | Departamento | Profesor | Campus/Sede | Jornada")
       const headerCandidates = groupItemsIntoLines(pg.items, yTol);
@@ -471,7 +555,7 @@
           (norm.includes('departamento') && (norm.includes('campus') || norm.includes('asignatura') || norm.includes('profesor'))) ||
           (norm.includes('bloque') && norm.includes('asignatura'))
         ) {
-          tableHeaderY = Math.max(tableHeaderY, ln.y + pg.height * 0.012);
+          tableHeaderY = Math.max(tableHeaderY, ln.y + pg.height * 0.01);
         }
       }
 
@@ -484,21 +568,21 @@
 
       for (const it of bodyItems) {
         const xn = it.x / pg.width;
-        if (xn < xLeftEnd + 0.012) {
+        if (xn < xCourseStart + 0.01) {
           const dayId = parseDayWord(it.text);
           if (dayId) {
             events.push({ kind: 'day', dayId, y: it.y });
             continue;
           }
         }
-        if (xn >= xSigla - 0.02 && xn <= xSigla + 0.035) {
+        if (xn >= xSigla - 0.018 && xn <= xSigla + 0.032) {
           // Ignorar tokens que van justo después de "sala"/"cala" en la misma línea
           const precededBySala = bodyItems.some(
             other =>
               other !== it &&
               Math.abs(other.y - it.y) <= yTol &&
               other.x < it.x &&
-              it.x - other.xEnd < pg.width * 0.03 &&
+              it.x - other.xEnd < pg.width * 0.035 &&
               /^[sc]ala$/i.test(other.text.trim())
           );
           if (precededBySala) continue;
@@ -515,7 +599,7 @@
       const cleanEvents = [];
       for (const ev of events) {
         const prev = cleanEvents[cleanEvents.length - 1];
-        if (prev && prev.kind === ev.kind && Math.abs(prev.y - ev.y) < pg.height * 0.012) {
+        if (prev && prev.kind === ev.kind && Math.abs(prev.y - ev.y) < pg.height * 0.01) {
           continue;
         }
         cleanEvents.push(ev);
@@ -529,15 +613,15 @@
         }
         if (ev.kind !== 'course') continue;
 
-        const yTop = ev.y - pg.height * 0.012;
+        const yTop = ev.y - pg.height * 0.008;
         const nextEv = cleanEvents[i + 1];
-        const yBottom = nextEv ? nextEv.y - pg.height * 0.008 : pg.height;
+        const yBottom = nextEv ? nextEv.y - pg.height * 0.005 : pg.height;
 
         const band = bodyItems.filter(it => it.y >= yTop && it.y <= yBottom);
-        const leftItems = band.filter(it => (it.x / pg.width) < xLeftEnd + 0.006);
+        const leftItems = band.filter(it => (it.x / pg.width) < xCourseStart);
         const courseItems = band.filter(it => {
           const xn = it.x / pg.width;
-          return xn >= xLeftEnd + 0.006 && xn < xParStart;
+          return xn >= xCourseStart && xn < xParStart;
         });
         const profItems = band.filter(it => {
           const xn = it.x / pg.width;
@@ -551,17 +635,22 @@
         const courseLines = groupItemsIntoLines(courseItems, yTol);
         const nameLines = [];
         let room = '';
+        let passedStatusLine = false;
 
         for (const ln of courseLines) {
           const t = ln.text.trim();
           if (!t) continue;
-          if (/^[—–\-.\s]*[sc]ala\b/i.test(t)) {
+          const isSalaLine = /^[—–\-.\s]*[sc]ala\b/i.test(t);
+          if (isSalaLine) {
             room = cleanRoomText(t);
-          } else if (room) {
-            // Continuación poco frecuente de sala en segunda línea
-            room = cleanRoomText(`${room} ${t}`);
+          } else if (room || passedStatusLine) {
+            // Línea posterior a "(Inscrita)" o continuación de la sala
+            room = cleanRoomText(room ? `${room} ${t}` : t);
           } else {
             nameLines.push(t);
+            if (/\(\s*(?:pre[\s-]?)?inscrit[ao]s?\s*\)/i.test(t) || /\(\s*ins\.?\s*\)/i.test(t)) {
+              passedStatusLine = true;
+            }
           }
         }
 
@@ -576,10 +665,11 @@
         let courseName = withoutStatus;
         const siglaPrefixRe = new RegExp(`^${ev.sigla}\\s*[-–—:]?\\s*`, 'i');
         courseName = courseName.replace(siglaPrefixRe, '').trim();
-        // Respaldo genérico por si OCR difirió levemente
         if (courseName === withoutStatus) {
           courseName = courseName.replace(/^[A-Z0-9]{2,6}\s*[-–—]\s*/i, '').trim();
         }
+        // Quitar cualquier guion residual al inicio
+        courseName = courseName.replace(/^[-–—:\s]+/, '').trim();
         courseName = toSpanishTitleCase(courseName) || ev.sigla;
 
         const profRaw = groupItemsIntoLines(profItems, yTol).map(l => l.text).join(' ');
@@ -639,7 +729,7 @@
           day: entry.day,
           blockId: entry.blockId,
           span: entry.span,
-          type: '',
+          type: 'Cátedra',
           room: entry.room || '',
         });
       }

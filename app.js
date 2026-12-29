@@ -1685,7 +1685,7 @@
           day: Number(s.day),
           blockId: s.blockId,
           span: Math.max(1, Number(s.span) || 1),
-          type: s.type || '',
+          type: s.type || 'Cátedra',
           room: s.room || '',
         })),
       }));
