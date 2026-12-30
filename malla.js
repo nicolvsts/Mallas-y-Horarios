@@ -214,16 +214,16 @@
       btn.disabled = false;
       btn.setAttribute('aria-disabled', 'false');
       btn.classList.add('is-original-mode');
-      if (sparkle) sparkle.hidden = true;
-      if (grid) grid.hidden = false;
+      if (sparkle) sparkle.setAttribute('hidden', '');
+      if (grid) grid.removeAttribute('hidden');
       if (label) label.textContent = 'Malla original';
     } else {
       const noApproved = state.approved.length === 0;
       btn.disabled = noApproved;
       btn.setAttribute('aria-disabled', String(noApproved));
       btn.classList.remove('is-original-mode');
-      if (sparkle) sparkle.hidden = false;
-      if (grid) grid.hidden = true;
+      if (sparkle) sparkle.removeAttribute('hidden');
+      if (grid) grid.setAttribute('hidden', '');
       if (label) label.textContent = 'Malla personalizada';
     }
   }

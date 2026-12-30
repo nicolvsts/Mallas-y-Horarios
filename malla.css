@@ -1126,6 +1126,11 @@ body.custom-thinking .aura-3 {
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
 }
 
+.custom-mode-btn.is-original-mode #modeIconSparkle,
+.custom-mode-btn:not(.is-original-mode) #modeIconGrid {
+  display: none !important;
+}
+
 .custom-mode-btn.is-original-mode:hover:not(:disabled) {
   background: #f1f4fa;
   border-color: #cbd3e2;
