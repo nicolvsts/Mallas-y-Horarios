@@ -258,6 +258,51 @@ body.is-page-leaving.is-leaving-switch .app-shell {
 
 .topbar-right {
   justify-content: flex-end;
+  gap: 10px;
+}
+
+/* Botón Personalizar en barra superior (mismo estilo neutro que "Malla original") */
+.topbar-customize-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.topbar-customize-btn svg {
+  flex-shrink: 0;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.topbar-customize-btn:hover {
+  background: var(--bg-subtle);
+  border-color: var(--border-strong);
+  transform: translateY(-1.5px);
+  box-shadow: 0 5px 12px rgba(15, 23, 42, 0.1);
+}
+
+.topbar-customize-btn:hover svg {
+  transform: scale(1.1);
+}
+
+.topbar-customize-btn:active {
+  transform: translateY(0) scale(0.965);
+  transition-duration: 0.08s;
 }
 
 /* Botones de acción entre la barra superior y el horario */
@@ -443,11 +488,14 @@ body.is-page-leaving .app-shell {
 }
 
 /* ===========================
-   Menú desplegable lateral (☰) fluido con fade sincronizado (cero repaint de shadow)
+   Menú desplegable lateral (☰) fluido con fade sincronizado (cero repaint y sin corte en Safari)
    =========================== */
 .nav-backdrop {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: -160px;
   background: rgba(15, 23, 42, 0.4);
   z-index: 80;
   opacity: 0;
@@ -467,7 +515,10 @@ body.is-page-leaving .app-shell {
   position: fixed;
   top: 0;
   left: 0;
-  bottom: 0;
+  bottom: auto;
+  height: 100vh;
+  height: calc(100lvh + 160px);
+  padding-bottom: calc(160px + env(safe-area-inset-bottom, 0px));
   width: 268px;
   max-width: 78vw;
   background: var(--bg-surface);
@@ -526,11 +577,6 @@ body.is-page-leaving .app-shell {
   overflow-y: auto;
 }
 
-.nav-drawer-footer {
-  padding: 12px;
-  border-top: 1px solid var(--border);
-}
-
 .nav-drawer-item {
   width: 100%;
   display: flex;
@@ -572,15 +618,6 @@ body.is-page-leaving .app-shell {
   color: var(--text-muted);
   opacity: 0.55;
   cursor: default;
-}
-
-.nav-customize-btn {
-  color: var(--primary);
-  background: var(--primary-soft);
-}
-
-.nav-customize-btn:hover {
-  background: rgba(79, 70, 229, 0.16);
 }
 
 /* ===========================
@@ -944,7 +981,7 @@ body.is-page-leaving .app-shell {
 }
 
 .canvas-wrapper {
-  padding: 22px;
+  padding: 22px 22px calc(22px + env(safe-area-inset-bottom, 0px));
   flex: 1;
 }
 
@@ -1421,7 +1458,7 @@ body.is-page-leaving .app-shell {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.48);
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1431,6 +1468,18 @@ body.is-page-leaving .app-shell {
   touch-action: none;
   opacity: 0;
   transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.modal-overlay::before {
+  content: '';
+  position: absolute;
+  top: -60px;
+  left: 0;
+  right: 0;
+  bottom: -160px;
+  background: rgba(15, 23, 42, 0.48);
+  pointer-events: none;
+  z-index: -1;
 }
 
 .modal-overlay.is-open {
@@ -1767,6 +1816,15 @@ body.is-page-leaving .app-shell {
 @media (max-width: 720px) {
   .topbar-title {
     font-size: 15px;
+  }
+
+  .topbar-right {
+    gap: 8px;
+  }
+
+  .topbar-customize-btn {
+    padding: 7px 11px;
+    font-size: 12px;
   }
 
   .schedule-actions-bar {

@@ -64,6 +64,8 @@
   let isGenerating = false;
   let cachedUniformCardHeight = 148;
   let modeTransitionTimer = null;
+  let modeEnterFrame1 = 0;
+  let modeEnterFrame2 = 0;
   let modeTransitionToken = 0;
   let trayHideTimer = null;
 
@@ -146,19 +148,38 @@
     }
   }
 
-  function playOneShotClass(el, className, fallbackMs = 400) {
-    if (!el || motion.prefersReducedMotion()) return;
-    el.classList.remove(className);
-    void el.offsetWidth;
-    el.classList.add(className);
-    let cleaned = false;
-    const cleanup = () => {
-      if (cleaned) return;
-      cleaned = true;
-      el.classList.remove(className);
-    };
-    el.addEventListener('animationend', cleanup, { once: true });
-    setTimeout(cleanup, fallbackMs + 80);
+  function cancelModeEnterFrames() {
+    if (modeEnterFrame1) {
+      cancelAnimationFrame(modeEnterFrame1);
+      modeEnterFrame1 = 0;
+    }
+    if (modeEnterFrame2) {
+      cancelAnimationFrame(modeEnterFrame2);
+      modeEnterFrame2 = 0;
+    }
+  }
+
+  function animateModeElementsIn(elements, token) {
+    cancelModeEnterFrames();
+    const list = elements.filter(Boolean);
+    if (!list.length) return;
+    if (motion.prefersReducedMotion()) {
+      list.forEach(el => el.classList.remove('is-mode-exiting', 'is-mode-preenter'));
+      return;
+    }
+    list.forEach(el => {
+      el.classList.remove('is-mode-exiting');
+      el.classList.add('is-mode-preenter');
+    });
+    modeEnterFrame1 = requestAnimationFrame(() => {
+      modeEnterFrame1 = 0;
+      if (token !== modeTransitionToken) return;
+      modeEnterFrame2 = requestAnimationFrame(() => {
+        modeEnterFrame2 = 0;
+        if (token !== modeTransitionToken) return;
+        list.forEach(el => el.classList.remove('is-mode-preenter'));
+      });
+    });
   }
 
   function setPendingTrayVisible(visible) {
@@ -770,6 +791,7 @@
       clearTimeout(modeTransitionTimer);
       modeTransitionTimer = null;
     }
+    cancelModeEnterFrames();
 
     const approvedNow = [...state.approved];
     const approvedNowSet = new Set(approvedNow);
@@ -830,13 +852,10 @@
 
       const boardEl = document.getElementById('mallaBoard');
       const toolbarEl = document.getElementById('customToolbar');
-      if (boardEl) boardEl.classList.remove('is-mode-exiting');
-      if (toolbarEl) toolbarEl.classList.remove('is-mode-exiting');
 
       syncModeVisibility();
       renderCustomMode();
-      playOneShotClass(toolbarEl, 'is-toolbar-enter', 360);
-      playOneShotClass(boardEl, 'is-board-enter', 360);
+      animateModeElementsIn([toolbarEl, boardEl], myToken);
       scrollToSemesterColumn(customState.activeSem);
 
       if (!isWelcomeHidden()) {
@@ -869,6 +888,7 @@
       clearTimeout(modeTransitionTimer);
       modeTransitionTimer = null;
     }
+    cancelModeEnterFrames();
 
     // Salir sin guardar descarta cambios no guardados: no persiste en localStorage
     document.body.classList.remove('custom-thinking');
@@ -883,13 +903,12 @@
       customState.active = false;
       const boardEl = document.getElementById('mallaBoard');
       const toolbarEl = document.getElementById('customToolbar');
-      if (boardEl) boardEl.classList.remove('is-mode-exiting');
-      if (toolbarEl) toolbarEl.classList.remove('is-mode-exiting');
+      if (toolbarEl) toolbarEl.classList.remove('is-mode-exiting', 'is-mode-preenter');
 
       syncScrollLock();
       syncModeVisibility();
       render(false);
-      playOneShotClass(boardEl, 'is-board-enter', 360);
+      animateModeElementsIn([boardEl], myToken);
     };
 
     if (motion.prefersReducedMotion()) {
@@ -1753,8 +1772,10 @@
 
     const boardClone = board.cloneNode(true);
     boardClone.removeAttribute('id');
-    boardClone.classList.remove('is-board-enter', 'is-mode-exiting');
+    boardClone.classList.remove('is-mode-exiting', 'is-mode-preenter');
     boardClone.style.margin = '0 auto';
+    boardClone.style.opacity = '1';
+    boardClone.style.transform = 'none';
     boardClone.style.animation = 'none';
     boardClone.querySelectorAll('.is-active-column').forEach(el => el.classList.remove('is-active-column'));
     boardClone.querySelectorAll('.card-fly-in, .just-unlocked, .just-approved').forEach(el => {

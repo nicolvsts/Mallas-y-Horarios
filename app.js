@@ -1816,6 +1816,7 @@
     on('navBackdrop', 'click', () => setNavOpen(false));
     on('openCustomizeBtn', 'click', () => {
       setNavOpen(false);
+      setExportPopoverOpen(false);
       openCustomizeModal();
     });
 

@@ -227,10 +227,13 @@ body.is-page-leaving .malla-main {
   will-change: transform, opacity;
 }
 
-/* Menú desplegable lateral fluido con fade sincronizado (cero repaint de shadow) */
+/* Menú desplegable lateral fluido con fade sincronizado (cero repaint de shadow y sin corte en Safari) */
 .nav-backdrop {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: -160px;
   background: rgba(15, 23, 42, 0.4);
   z-index: 70;
   opacity: 0;
@@ -250,7 +253,10 @@ body.is-page-leaving .malla-main {
   position: fixed;
   top: 0;
   left: 0;
-  bottom: 0;
+  bottom: auto;
+  height: 100vh;
+  height: calc(100lvh + 160px);
+  padding-bottom: calc(160px + env(safe-area-inset-bottom, 0px));
   width: 268px;
   max-width: 78vw;
   background: var(--surface);
@@ -445,30 +451,29 @@ body.is-page-leaving .malla-main {
   padding: 4px 10px 10px;
   align-items: stretch;
   contain: layout style;
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.32s cubic-bezier(0.22, 0.8, 0.22, 1),
+    transform 0.34s cubic-bezier(0.22, 0.8, 0.22, 1);
+}
+
+.malla-board.is-mode-exiting {
+  opacity: 0;
+  transform: translate3d(0, 8px, 0) scale(0.988);
+  pointer-events: none;
+  will-change: transform, opacity;
   transition:
     opacity 0.15s cubic-bezier(0.4, 0, 1, 1),
     transform 0.15s cubic-bezier(0.4, 0, 1, 1);
 }
 
-.malla-board.is-mode-exiting {
+.malla-board.is-mode-preenter {
   opacity: 0;
-  transform: translateY(8px) scale(0.988);
+  transform: translate3d(0, 14px, 0) scale(0.984);
   pointer-events: none;
-}
-
-.malla-board.is-board-enter {
-  animation: boardModeIn 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes boardModeIn {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scale(0.986);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+  will-change: transform, opacity;
+  transition: none !important;
 }
 
 .year-header {
@@ -1040,7 +1045,7 @@ body.is-page-leaving .malla-main {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.46);
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1050,6 +1055,18 @@ body.is-page-leaving .malla-main {
   touch-action: none;
   opacity: 0;
   transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.modal-overlay::before {
+  content: '';
+  position: absolute;
+  top: -60px;
+  left: 0;
+  right: 0;
+  bottom: -160px;
+  background: rgba(15, 23, 42, 0.46);
+  pointer-events: none;
+  z-index: -1;
 }
 
 .modal-overlay.is-open {
@@ -1265,6 +1282,8 @@ body.custom-mode.plan-generated .malla-main {
   left: 0;
   width: 40%;
   height: 40%;
+  width: 40lvw;
+  height: calc(40lvh + 40px);
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
@@ -1330,7 +1349,7 @@ html.is-cam-entering .aura-blob {
 .aura-3 {
   width: 26.4vmax;
   height: 26.4vmax;
-  bottom: -11.2vmax;
+  bottom: calc(-11.2vmax + 40px);
   left: 7.2vmax;
   background: radial-gradient(
     circle,
@@ -1616,30 +1635,29 @@ body.custom-thinking .aura-3 {
   border-radius: 14px;
   contain: layout style;
   box-shadow: 0 10px 30px -12px rgba(79, 70, 229, 0.18);
+  opacity: 1;
+  transform: none;
   transition:
-    opacity 0.16s cubic-bezier(0.4, 0, 1, 1),
-    transform 0.16s cubic-bezier(0.4, 0, 1, 1);
+    opacity 0.32s cubic-bezier(0.22, 0.8, 0.22, 1),
+    transform 0.34s cubic-bezier(0.22, 0.8, 0.22, 1);
 }
 
 .custom-toolbar.is-mode-exiting {
   opacity: 0;
-  transform: translateY(-8px) scale(0.988);
+  transform: translate3d(0, -8px, 0) scale(0.988);
   pointer-events: none;
+  will-change: transform, opacity;
+  transition:
+    opacity 0.15s cubic-bezier(0.4, 0, 1, 1),
+    transform 0.15s cubic-bezier(0.4, 0, 1, 1);
 }
 
-.custom-toolbar.is-toolbar-enter {
-  animation: toolbarSlideIn 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes toolbarSlideIn {
-  from {
-    opacity: 0;
-    transform: translateY(-10px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+.custom-toolbar.is-mode-preenter {
+  opacity: 0;
+  transform: translate3d(0, -10px, 0) scale(0.985);
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition: none !important;
 }
 
 .custom-toolbar[hidden] {
@@ -2304,6 +2322,7 @@ body.custom-thinking .aura-3 {
   left: 0;
   right: 0;
   bottom: 0;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   z-index: 45;
   background: rgba(255, 255, 255, 0.97);
   border-top: 1px solid rgba(99, 102, 241, 0.25);

@@ -23,6 +23,8 @@ html, body {
   left: 0;
   width: 40%;
   height: 40%;
+  width: 40lvw;
+  height: calc(40lvh + 40px);
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
@@ -76,7 +78,7 @@ html.is-cam-entering .aura-blob {
 .aura-3 {
   width: 28.8vmax;
   height: 28.8vmax;
-  bottom: -12vmax;
+  bottom: calc(-12vmax + 40px);
   left: 2.4vmax;
   background: radial-gradient(
     circle,
@@ -91,7 +93,7 @@ html.is-cam-entering .aura-blob {
 .aura-4 {
   width: 24vmax;
   height: 24vmax;
-  bottom: -8vmax;
+  bottom: calc(-8vmax + 40px);
   right: -4.8vmax;
   background: radial-gradient(
     circle,
@@ -140,9 +142,10 @@ html.is-cam-entering .aura-blob {
   position: relative;
   z-index: 1;
   min-height: 100vh;
+  min-height: 100svh;
   max-width: 980px;
   margin: 0 auto;
-  padding: 48px 24px;
+  padding: 48px 24px calc(48px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   justify-content: center;
