@@ -7,8 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
-  <script>try{var d=JSON.parse(sessionStorage.getItem('planificador-nav-dir')||'null');if(d&&Date.now()-d.t<4000){document.documentElement.classList.add('nav-enter-'+d.dir);}sessionStorage.removeItem('planificador-nav-dir');}catch(e){}</script>
-  <link rel="stylesheet" href="home.css?v=10" />
+  <script>try{var d=JSON.parse(sessionStorage.getItem('planificador-nav-dir')||'null');if(d&&Date.now()-d.t<4000){document.documentElement.classList.add('nav-enter-'+d.dir,'is-cam-entering');}sessionStorage.removeItem('planificador-nav-dir');}catch(e){}</script>
+  <link rel="stylesheet" href="home.css?v=11" />
 </head>
 <body>
   <!-- Fondo animado (Breathing Aura / Ambient Thinking Glow, sin blur pesado) -->
@@ -26,7 +26,7 @@
 
     <nav class="home-grid" aria-label="Menú principal">
       <a href="malla.html" class="option-card has-preview">
-        <img class="option-bg" src="assets/preview-malla.jpg" alt="" aria-hidden="true" />
+        <img class="option-bg" src="assets/preview-malla.jpg" alt="" aria-hidden="true" decoding="async" />
         <span class="option-scrim" aria-hidden="true"></span>
         <div class="option-content">
           <div class="option-icon icon-malla" aria-hidden="true">
@@ -42,7 +42,7 @@
       </a>
 
       <a href="horario.html" class="option-card has-preview">
-        <img class="option-bg" src="assets/preview-horario.jpg" alt="" aria-hidden="true" />
+        <img class="option-bg" src="assets/preview-horario.jpg" alt="" aria-hidden="true" decoding="async" />
         <span class="option-scrim" aria-hidden="true"></span>
         <div class="option-content">
           <div class="option-icon icon-horario" aria-hidden="true">
@@ -75,6 +75,6 @@
     </nav>
   </main>
 
-  <script src="transitions.js?v=5" defer></script>
+  <script src="transitions.js?v=6" defer></script>
 </body>
 </html>

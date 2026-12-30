@@ -220,7 +220,14 @@ body.is-page-leaving.is-leaving-switch .pending-tray {
   background: rgba(15, 23, 42, 0.1);
 }
 
-/* Menú desplegable lateral fluido con fade sincronizado */
+html.is-cam-entering .malla-topbar,
+html.is-cam-entering .malla-main,
+body.is-page-leaving .malla-topbar,
+body.is-page-leaving .malla-main {
+  will-change: transform, opacity;
+}
+
+/* Menú desplegable lateral fluido con fade sincronizado (cero repaint de shadow) */
 .nav-backdrop {
   position: fixed;
   inset: 0;
@@ -228,11 +235,11 @@ body.is-page-leaving.is-leaving-switch .pending-tray {
   z-index: 70;
   opacity: 0;
   transition: opacity 0.32s cubic-bezier(0.4, 0, 0.2, 1);
-  will-change: opacity;
 }
 
 .nav-backdrop.is-open {
   opacity: 1;
+  will-change: opacity;
 }
 
 .nav-backdrop[hidden] {
@@ -248,25 +255,27 @@ body.is-page-leaving.is-leaving-switch .pending-tray {
   max-width: 78vw;
   background: var(--surface);
   border-right: 1px solid var(--border);
-  box-shadow: none;
+  box-shadow: 0 20px 44px -12px rgba(15, 23, 42, 0.26);
   z-index: 80;
   display: flex;
   flex-direction: column;
+  contain: layout style;
   pointer-events: none;
-  transform: translate3d(-100%, 0, 0);
+  visibility: hidden;
+  transform: translate3d(calc(-100% - 56px), 0, 0);
   transition:
     transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 0.3s ease;
-  will-change: transform;
+    visibility 0s linear 0.31s;
 }
 
 .nav-drawer.open {
   pointer-events: auto;
-  box-shadow: 0 20px 50px -12px rgba(15, 23, 42, 0.26);
+  visibility: visible;
+  will-change: transform;
   transform: translate3d(0, 0, 0);
   transition:
     transform 0.36s cubic-bezier(0.3, 0.15, 0.15, 1),
-    box-shadow 0.36s ease;
+    visibility 0s;
 }
 
 .nav-drawer-header {
@@ -385,6 +394,7 @@ body.is-page-leaving.is-leaving-switch .pending-tray {
   margin: 0 auto;
   padding: 4px 10px 10px;
   align-items: stretch;
+  contain: layout style;
   transition:
     opacity 0.15s cubic-bezier(0.4, 0, 1, 1),
     transform 0.15s cubic-bezier(0.4, 0, 1, 1);
@@ -520,6 +530,7 @@ body.is-page-leaving.is-leaving-switch .pending-tray {
   cursor: pointer;
   user-select: none;
   border: 2px solid transparent;
+  contain: layout style;
   transition:
     transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1),
@@ -532,17 +543,16 @@ body.is-page-leaving.is-leaving-switch .pending-tray {
 }
 
 .course-card > * {
-  transition: opacity 0.24s ease, filter 0.24s ease;
+  transition: opacity 0.22s ease;
 }
 
-/* Estado 1: BLOQUEADO (opaco, no se ilumina en hover) */
+/* Estado 1: BLOQUEADO (opaco, sin filter:saturate para máximo rendimiento en Chrome) */
 .course-card.state-locked {
   box-shadow: none;
 }
 
 .course-card.state-locked > * {
-  opacity: 0.34;
-  filter: saturate(0.65);
+  opacity: 0.31;
 }
 
 .course-card.state-locked .card-head {
@@ -560,7 +570,6 @@ body.is-page-leaving.is-leaving-switch .pending-tray {
 
 .course-card.state-unlocked > * {
   opacity: 1;
-  filter: saturate(1.08);
 }
 
 .course-card.state-unlocked:hover {
@@ -604,8 +613,7 @@ body.is-page-leaving.is-leaving-switch .pending-tray {
 .course-card.state-approved > .card-head,
 .course-card.state-approved > .card-body,
 .course-card.state-approved > .card-foot {
-  opacity: 0.78;
-  filter: saturate(0.82);
+  opacity: 0.75;
 }
 
 .course-card.state-approved:hover {
@@ -945,13 +953,12 @@ body.is-page-leaving.is-leaving-switch .pending-tray {
   color: #ffffff;
   cursor: pointer;
   transition:
-    filter 0.18s ease,
+    background-color 0.16s ease,
     transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.2s ease;
 }
 
 .action-btn:hover {
-  filter: brightness(0.95);
   transform: translateY(-1.5px);
   box-shadow: 0 6px 14px -5px rgba(15, 23, 42, 0.28);
 }
@@ -965,8 +972,16 @@ body.is-page-leaving.is-leaving-switch .pending-tray {
   background: #6c727f;
 }
 
+.action-btn-secondary:hover {
+  background: #5f6572;
+}
+
 .action-btn-primary {
   background: #1698ad;
+}
+
+.action-btn-primary:hover {
+  background: #13889b;
 }
 
 /* ===========================
@@ -985,16 +1000,17 @@ body.is-page-leaving.is-leaving-switch .pending-tray {
   touch-action: none;
   opacity: 0;
   transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1);
-  will-change: opacity;
 }
 
 .modal-overlay.is-open {
   opacity: 1;
+  will-change: opacity;
 }
 
 .modal-overlay.is-closing {
   opacity: 0;
   pointer-events: none;
+  will-change: opacity;
   transition: opacity 0.23s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -1011,22 +1027,24 @@ body.is-page-leaving.is-leaving-switch .pending-tray {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  contain: layout style;
   box-shadow: 0 24px 56px -12px rgba(15, 23, 42, 0.36);
   opacity: 0;
   transform: translate3d(0, 26px, 0) scale(0.92);
   transition:
     opacity 0.28s cubic-bezier(0.3, 0.15, 0.15, 1),
     transform 0.34s cubic-bezier(0.3, 0.15, 0.15, 1);
-  will-change: transform, opacity;
 }
 
 .modal-overlay.is-open .modal {
   opacity: 1;
+  will-change: transform, opacity;
   transform: translate3d(0, 0, 0) scale(1);
 }
 
 .modal-overlay.is-closing .modal {
   opacity: 0;
+  will-change: transform, opacity;
   transform: translate3d(0, 18px, 0) scale(0.93);
   transition:
     opacity 0.22s cubic-bezier(0.4, 0, 0.2, 1),
@@ -1193,31 +1211,49 @@ body.custom-mode.plan-generated .malla-main {
 
 .ambient-aura {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: 40%;
+  height: 40%;
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
   contain: strict;
+  transform: scale(2.5);
+  transform-origin: 0 0;
   opacity: 0;
-  transition: opacity 0.65s ease;
+  visibility: hidden;
+  transition: opacity 0.55s ease, visibility 0s linear 0.55s;
 }
 
 body.custom-mode .ambient-aura {
   opacity: 1;
+  visibility: visible;
+  transition: opacity 0.55s ease, visibility 0s;
 }
 
 .aura-blob {
   position: absolute;
   border-radius: 50%;
-  will-change: transform, opacity;
+  backface-visibility: hidden;
   animation: none;
 }
 
+body.custom-mode .aura-blob {
+  will-change: transform, opacity;
+}
+
+body.scroll-locked .aura-blob,
+body.is-page-leaving .aura-blob,
+html.is-cam-entering .aura-blob {
+  animation-play-state: paused !important;
+}
+
 .aura-1 {
-  width: 68vmax;
-  height: 68vmax;
-  top: -24vmax;
-  left: -18vmax;
+  width: 27.2vmax;
+  height: 27.2vmax;
+  top: -9.6vmax;
+  left: -7.2vmax;
   background: radial-gradient(
     circle,
     rgba(99, 102, 241, 0.24) 0%,
@@ -1228,10 +1264,10 @@ body.custom-mode .ambient-aura {
 }
 
 .aura-2 {
-  width: 62vmax;
-  height: 62vmax;
-  top: 4vmax;
-  right: -20vmax;
+  width: 24.8vmax;
+  height: 24.8vmax;
+  top: 1.6vmax;
+  right: -8vmax;
   background: radial-gradient(
     circle,
     rgba(6, 182, 212, 0.21) 0%,
@@ -1242,10 +1278,10 @@ body.custom-mode .ambient-aura {
 }
 
 .aura-3 {
-  width: 66vmax;
-  height: 66vmax;
-  bottom: -28vmax;
-  left: 18vmax;
+  width: 26.4vmax;
+  height: 26.4vmax;
+  bottom: -11.2vmax;
+  left: 7.2vmax;
   background: radial-gradient(
     circle,
     rgba(139, 92, 246, 0.19) 0%,
@@ -1303,20 +1339,20 @@ body.custom-thinking .aura-3 {
 
 @keyframes auraDrift1 {
   0%   { transform: translate3d(0, 0, 0) scale(1); opacity: 0.72; }
-  50%  { transform: translate3d(7vw, 5vh, 0) scale(1.12); opacity: 1; }
-  100% { transform: translate3d(2vw, 9vh, 0) scale(0.95); opacity: 0.8; }
+  50%  { transform: translate3d(2.8vw, 2vh, 0) scale(1.12); opacity: 1; }
+  100% { transform: translate3d(0.8vw, 3.6vh, 0) scale(0.95); opacity: 0.8; }
 }
 
 @keyframes auraDrift2 {
   0%   { transform: translate3d(0, 0, 0) scale(1.04); opacity: 0.68; }
-  50%  { transform: translate3d(-7vw, 6vh, 0) scale(0.92); opacity: 0.96; }
-  100% { transform: translate3d(-3vw, -5vh, 0) scale(1.14); opacity: 0.78; }
+  50%  { transform: translate3d(-2.8vw, 2.4vh, 0) scale(0.92); opacity: 0.96; }
+  100% { transform: translate3d(-1.2vw, -2vh, 0) scale(1.14); opacity: 0.78; }
 }
 
 @keyframes auraDrift3 {
   0%   { transform: translate3d(0, 0, 0) scale(0.96); opacity: 0.64; }
-  50%  { transform: translate3d(-6vw, -7vh, 0) scale(1.12); opacity: 0.96; }
-  100% { transform: translate3d(6vw, -3vh, 0) scale(1.02); opacity: 0.74; }
+  50%  { transform: translate3d(-2.4vw, -2.8vh, 0) scale(1.12); opacity: 0.96; }
+  100% { transform: translate3d(2.4vw, -1.2vh, 0) scale(1.02); opacity: 0.74; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1357,9 +1393,8 @@ body.custom-thinking .aura-3 {
 }
 
 .custom-mode-btn:hover:not(:disabled) {
-  filter: brightness(1.05);
   transform: translateY(-1.5px);
-  box-shadow: 0 8px 20px -4px rgba(79, 70, 229, 0.54);
+  box-shadow: 0 8px 20px -4px rgba(79, 70, 229, 0.56);
 }
 
 .custom-mode-btn:hover:not(:disabled) svg {
@@ -1463,17 +1498,18 @@ body.custom-thinking .aura-3 {
   transition:
     opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1),
     transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform, opacity;
 }
 
 .export-popover.is-open {
   opacity: 1;
+  will-change: transform, opacity;
   transform: translateY(0) scale(1);
   pointer-events: auto;
 }
 
 .export-popover.is-closing {
   opacity: 0;
+  will-change: transform, opacity;
   transform: translateY(-5px) scale(0.95);
   pointer-events: none;
   transition:
@@ -1528,6 +1564,7 @@ body.custom-thinking .aura-3 {
   background: rgba(255, 255, 255, 0.95);
   border: 1px solid rgba(99, 102, 241, 0.22);
   border-radius: 14px;
+  contain: layout style;
   box-shadow: 0 10px 30px -12px rgba(79, 70, 229, 0.18);
   transition:
     opacity 0.16s cubic-bezier(0.4, 0, 1, 1),
@@ -1870,9 +1907,8 @@ body.custom-thinking .aura-3 {
 }
 
 .custom-generate-btn:hover:not(:disabled) {
-  filter: brightness(1.06);
   transform: translateY(-1.5px);
-  box-shadow: 0 9px 22px -5px rgba(79, 70, 229, 0.6);
+  box-shadow: 0 9px 22px -5px rgba(79, 70, 229, 0.62);
 }
 
 .custom-generate-btn:hover:not(:disabled) svg {
@@ -2222,12 +2258,12 @@ body.custom-thinking .aura-3 {
   background: rgba(255, 255, 255, 0.97);
   border-top: 1px solid rgba(99, 102, 241, 0.25);
   box-shadow: 0 -10px 34px -8px rgba(15, 23, 42, 0.18);
+  contain: layout style;
   transform: translateY(104%);
   opacity: 0;
   transition:
     transform 0.32s cubic-bezier(0.16, 1, 0.3, 1),
     opacity 0.24s ease;
-  will-change: transform, opacity;
 }
 
 .pending-tray.is-tray-visible {
@@ -2238,6 +2274,7 @@ body.custom-thinking .aura-3 {
 .pending-tray.is-tray-hiding {
   transform: translateY(104%);
   opacity: 0;
+  will-change: transform, opacity;
   pointer-events: none;
   transition:
     transform 0.22s cubic-bezier(0.4, 0, 1, 1),
@@ -2386,8 +2423,7 @@ body.custom-thinking .aura-3 {
 }
 
 .tray-card.is-caution {
-  opacity: 0.62;
-  filter: saturate(0.75);
+  opacity: 0.58;
 }
 
 .tray-card.is-caution:hover {
@@ -2770,9 +2806,8 @@ body.custom-thinking .aura-3 {
 }
 
 .welcome-start-btn:hover {
-  filter: brightness(1.06);
   transform: translateY(-1.5px);
-  box-shadow: 0 12px 24px -6px rgba(79, 70, 229, 0.65);
+  box-shadow: 0 12px 24px -6px rgba(79, 70, 229, 0.68);
 }
 
 .welcome-start-btn:active {

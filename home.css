@@ -15,28 +15,39 @@ html, body {
 
 /* ===========================
    Ambient Thinking Glow / Breathing Aura
-   (gradientes suaves pre-difuminados + transform/opacity GPU, 60fps en Chrome y móvil)
+   (lienzo 40% escalado 2.5x por GPU = 84% menos píxeles rasterizados, 60fps en Chrome)
    =========================== */
 .ambient-aura {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: 40%;
+  height: 40%;
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
   contain: strict;
+  transform: scale(2.5);
+  transform-origin: 0 0;
 }
 
 .aura-blob {
   position: absolute;
   border-radius: 50%;
   will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
+body.is-page-leaving .aura-blob,
+html.is-cam-entering .aura-blob {
+  animation-play-state: paused !important;
 }
 
 .aura-1 {
-  width: 74vmax;
-  height: 74vmax;
-  top: -28vmax;
-  left: -24vmax;
+  width: 29.6vmax;
+  height: 29.6vmax;
+  top: -11.2vmax;
+  left: -9.6vmax;
   background: radial-gradient(
     circle,
     rgba(79, 70, 229, 0.42) 0%,
@@ -48,10 +59,10 @@ html, body {
 }
 
 .aura-2 {
-  width: 70vmax;
-  height: 70vmax;
-  top: -10vmax;
-  right: -26vmax;
+  width: 28vmax;
+  height: 28vmax;
+  top: -4vmax;
+  right: -10.4vmax;
   background: radial-gradient(
     circle,
     rgba(6, 182, 212, 0.38) 0%,
@@ -63,10 +74,10 @@ html, body {
 }
 
 .aura-3 {
-  width: 72vmax;
-  height: 72vmax;
-  bottom: -30vmax;
-  left: 6vmax;
+  width: 28.8vmax;
+  height: 28.8vmax;
+  bottom: -12vmax;
+  left: 2.4vmax;
   background: radial-gradient(
     circle,
     rgba(139, 92, 246, 0.36) 0%,
@@ -78,10 +89,10 @@ html, body {
 }
 
 .aura-4 {
-  width: 60vmax;
-  height: 60vmax;
-  bottom: -20vmax;
-  right: -12vmax;
+  width: 24vmax;
+  height: 24vmax;
+  bottom: -8vmax;
+  right: -4.8vmax;
   background: radial-gradient(
     circle,
     rgba(20, 184, 166, 0.3) 0%,
@@ -94,26 +105,26 @@ html, body {
 
 @keyframes homeAura1 {
   0%   { transform: translate3d(0, 0, 0) scale(0.95); opacity: 0.78; }
-  50%  { transform: translate3d(26vw, 18vh, 0) scale(1.22); opacity: 1; }
-  100% { transform: translate3d(12vw, 34vh, 0) scale(1.04); opacity: 0.85; }
+  50%  { transform: translate3d(10.4vw, 7.2vh, 0) scale(1.22); opacity: 1; }
+  100% { transform: translate3d(4.8vw, 13.6vh, 0) scale(1.04); opacity: 0.85; }
 }
 
 @keyframes homeAura2 {
   0%   { transform: translate3d(0, 0, 0) scale(1.06); opacity: 0.74; }
-  50%  { transform: translate3d(-28vw, 22vh, 0) scale(0.92); opacity: 1; }
-  100% { transform: translate3d(-14vw, -14vh, 0) scale(1.2); opacity: 0.82; }
+  50%  { transform: translate3d(-11.2vw, 8.8vh, 0) scale(0.92); opacity: 1; }
+  100% { transform: translate3d(-5.6vw, -5.6vh, 0) scale(1.2); opacity: 0.82; }
 }
 
 @keyframes homeAura3 {
   0%   { transform: translate3d(0, 0, 0) scale(0.96); opacity: 0.72; }
-  50%  { transform: translate3d(24vw, -26vh, 0) scale(1.2); opacity: 0.98; }
-  100% { transform: translate3d(-16vw, -14vh, 0) scale(1.06); opacity: 0.8; }
+  50%  { transform: translate3d(9.6vw, -10.4vh, 0) scale(1.2); opacity: 0.98; }
+  100% { transform: translate3d(-6.4vw, -5.6vh, 0) scale(1.06); opacity: 0.8; }
 }
 
 @keyframes homeAura4 {
   0%   { transform: translate3d(0, 0, 0) scale(1.02); opacity: 0.68; }
-  50%  { transform: translate3d(-24vw, -22vh, 0) scale(1.18); opacity: 0.96; }
-  100% { transform: translate3d(-8vw, 12vh, 0) scale(0.94); opacity: 0.76; }
+  50%  { transform: translate3d(-9.6vw, -8.8vh, 0) scale(1.18); opacity: 0.96; }
+  100% { transform: translate3d(-3.2vw, 4.8vh, 0) scale(0.94); opacity: 0.76; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -140,6 +151,10 @@ html, body {
   transition:
     opacity 0.25s cubic-bezier(0.32, 0.08, 0.24, 1),
     transform 0.26s cubic-bezier(0.32, 0.08, 0.24, 1);
+}
+
+body.is-page-leaving .home-shell,
+html.is-cam-entering .home-shell {
   will-change: transform, opacity;
 }
 
@@ -235,6 +250,7 @@ html.nav-enter-zoom-out .option-card {
   user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
+  contain: layout style;
   transition:
     transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.3s cubic-bezier(0.22, 1, 0.36, 1),
@@ -268,6 +284,9 @@ html.nav-enter-zoom-out .option-card {
   z-index: 0;
   pointer-events: none;
   transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.option-card:not(.option-disabled):hover .option-bg {
   will-change: transform;
 }
 
