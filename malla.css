@@ -182,7 +182,7 @@ a.nav-drawer-item,
   color: var(--text);
   text-decoration: none;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
   transition: background 0.14s, color 0.14s;
@@ -194,7 +194,8 @@ a.nav-drawer-item,
 
 .nav-drawer-item.is-current {
   background: #e5e8ef;
-  color: #6b7280;
+  color: var(--text);
+  font-weight: 700;
   cursor: default;
 }
 
