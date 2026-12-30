@@ -687,7 +687,7 @@
 
     const titleEl = document.getElementById('careerTitle');
     if (titleEl) {
-      titleEl.textContent = active ? 'Malla personalizada' : 'Malla Interactiva';
+      titleEl.textContent = active ? 'Malla Personalizada' : 'Malla Interactiva';
     }
   }
 
@@ -1548,7 +1548,7 @@
       const startSem = Math.max(1, customState.startSemester);
       const endSem = getEffectiveTotalSemesters();
       visibleCols = Math.max(1, endSem - startSem + 1);
-      exportTitle = 'Malla personalizada';
+      exportTitle = 'Malla Personalizada';
       exportSubtitle = `${data.career} · ${data.plan}`;
       exportBadge = '';
       filename = 'malla-personalizada.png';
@@ -1729,7 +1729,7 @@
     try {
       await navigator.share({
         files: [file],
-        title: customState.active ? 'Malla personalizada' : 'Malla Interactiva',
+        title: customState.active ? 'Malla Personalizada' : 'Malla Interactiva',
       });
       return { ok: true, aborted: false };
     } catch (err) {
