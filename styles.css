@@ -1,3 +1,7 @@
+@view-transition {
+  navigation: auto;
+}
+
 /* ===========================
    Variables y temas
    =========================== */
@@ -87,6 +91,7 @@ html, body {
   color: var(--text-main);
   -webkit-font-smoothing: antialiased;
   font-size: 14px;
+  transition: background-color 0.28s ease, color 0.22s ease;
 }
 
 html.scroll-locked,
@@ -122,7 +127,7 @@ label.btn,
 }
 
 /* ===========================
-   Barra superior (igual que Malla Interactiva)
+   Barra superior y transiciones de página
    =========================== */
 .topbar {
   height: var(--topbar-height);
@@ -138,6 +143,34 @@ label.btn,
   left: 0;
   right: 0;
   z-index: 50;
+  transition:
+    background-color 0.28s ease,
+    border-color 0.28s ease,
+    opacity 0.18s cubic-bezier(0.4, 0, 1, 1),
+    transform 0.18s cubic-bezier(0.4, 0, 1, 1);
+  animation: pageTopIn 0.34s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+@keyframes pageTopIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pageRiseIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+body.is-page-leaving .topbar {
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+}
+
+body.is-page-leaving .app-shell {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.992);
+  pointer-events: none;
 }
 
 .topbar-side {
@@ -177,6 +210,7 @@ label.btn,
   gap: 10px;
   max-width: 1360px;
   margin: 0 auto 16px;
+  animation: pageRiseIn 0.34s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 /* Botones de extremos: sin fondo ni texto */
@@ -191,22 +225,74 @@ label.btn,
   place-items: center;
   cursor: pointer;
   padding: 0;
-  transition: background 0.14s, color 0.14s;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .topbar-icon-btn:hover {
   background: var(--bg-subtle);
 }
 
-.topbar-icon-btn svg {
-  pointer-events: none;
+.topbar-icon-btn:active {
+  transform: scale(0.9);
+  background: var(--bg-hover);
 }
 
-/* Dos botones centrales con color y texto */
+.topbar-icon-btn[aria-expanded="true"] {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.topbar-icon-btn svg {
+  pointer-events: none;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#exportToggleBtn:hover svg {
+  transform: translateY(-1.5px);
+}
+
+/* Botones principales del horario con micro-animaciones táctiles */
 .btn-topbar {
   padding: 8px 15px;
   font-size: 13px;
   border-radius: 10px;
+  box-shadow: 0 3px 10px -3px rgba(79, 70, 229, 0.35);
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.18s ease,
+    opacity 0.26s ease,
+    filter 0.22s ease;
+}
+
+.btn-topbar svg {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn-topbar:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 9px 20px -5px rgba(79, 70, 229, 0.48);
+}
+
+.btn-topbar:active:not(:disabled) {
+  transform: translateY(0) scale(0.96);
+  box-shadow: 0 2px 8px -2px rgba(79, 70, 229, 0.32);
+  transition-duration: 0.08s;
+}
+
+#openCoursesBtn:hover:not(:disabled) svg {
+  transform: translateY(-1px) scale(1.08);
+}
+
+#openAddSlotBtn:hover:not(:disabled) svg {
+  transform: rotate(90deg) scale(1.08);
+}
+
+#importSigaPdfBtn:hover:not(:disabled) svg {
+  transform: translateY(1.5px);
 }
 
 .btn-topbar:disabled {
@@ -214,9 +300,10 @@ label.btn,
   cursor: not-allowed;
   box-shadow: none;
   pointer-events: none;
+  filter: grayscale(0.2);
 }
 
-/* Menú desplegable de exportar / compartir */
+/* Menú desplegable de exportar / compartir con entrada y salida suaves */
 .export-popover-wrap {
   position: relative;
 }
@@ -235,16 +322,33 @@ label.btn,
   display: flex;
   flex-direction: column;
   gap: 2px;
-  animation: popIn 0.14s ease-out;
+  transform-origin: top right;
+  opacity: 0;
+  transform: translateY(-6px) scale(0.94);
+  pointer-events: none;
+  transition:
+    opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
+}
+
+.export-popover.is-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.export-popover.is-closing {
+  opacity: 0;
+  transform: translateY(-5px) scale(0.95);
+  pointer-events: none;
+  transition:
+    opacity 0.14s cubic-bezier(0.4, 0, 1, 1),
+    transform 0.14s cubic-bezier(0.4, 0, 1, 1);
 }
 
 .export-popover[hidden] {
   display: none;
-}
-
-@keyframes popIn {
-  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .export-option {
@@ -261,22 +365,35 @@ label.btn,
   font-weight: 600;
   text-align: left;
   cursor: pointer;
-  transition: background 0.14s;
+  transition:
+    background-color 0.15s ease,
+    transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .export-option:hover {
   background: var(--bg-subtle);
+  transform: translateX(2px);
+}
+
+.export-option:active {
+  transform: scale(0.98);
 }
 
 /* ===========================
-   Menú desplegable lateral (☰)
-   Cubre la barra superior y la barra fija (igual que Malla Interactiva)
+   Menú desplegable lateral (☰) con fade y stagger sincronizados
    =========================== */
 .nav-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.38);
+  background: rgba(15, 23, 42, 0.4);
   z-index: 80;
+  opacity: 0;
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity;
+}
+
+.nav-backdrop.is-open {
+  opacity: 1;
 }
 
 .nav-backdrop[hidden] {
@@ -297,11 +414,19 @@ label.btn,
   display: flex;
   flex-direction: column;
   transform: translateX(-104%);
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  transition:
+    transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+    background-color 0.28s ease,
+    border-color 0.28s ease;
+  will-change: transform;
 }
 
 .nav-drawer.open {
   transform: translateX(0);
+  transition:
+    transform 0.34s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.28s ease,
+    border-color 0.28s ease;
 }
 
 .nav-drawer-header {
@@ -351,11 +476,43 @@ label.btn,
   font-weight: 500;
   text-align: left;
   cursor: pointer;
-  transition: background 0.14s, color 0.14s;
+  opacity: 0;
+  transform: translateX(-10px);
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease,
+    filter 0.16s ease,
+    opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.nav-drawer-item:hover:not(.is-current):not(.is-disabled) {
+.nav-drawer.open .nav-drawer-item {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.nav-drawer.open .nav-drawer-list .nav-drawer-item:nth-child(1) { transition-delay: 40ms; }
+.nav-drawer.open .nav-drawer-list .nav-drawer-item:nth-child(2) { transition-delay: 75ms; }
+.nav-drawer.open .nav-drawer-list .nav-drawer-item:nth-child(3) { transition-delay: 110ms; }
+.nav-drawer.open .nav-drawer-list .nav-drawer-item:nth-child(4) { transition-delay: 145ms; }
+.nav-drawer.open .nav-drawer-footer .nav-drawer-item { transition-delay: 175ms; }
+
+.nav-drawer:not(.open) .nav-drawer-item {
+  transition-delay: 0ms;
+  transition-duration: 0.14s;
+}
+
+.nav-drawer.open .nav-drawer-item:hover:not(.is-current):not(.is-disabled) {
   background: var(--bg-subtle);
+  transform: translateX(3px);
+  transition-delay: 0ms;
+  transition-duration: 0.16s;
+}
+
+.nav-drawer.open .nav-drawer-item:active:not(.is-current):not(.is-disabled) {
+  transform: translateX(1px) scale(0.98);
+  transition-delay: 0ms;
+  transition-duration: 0.08s;
 }
 
 .nav-drawer-item.is-current {
@@ -365,7 +522,7 @@ label.btn,
   cursor: default;
 }
 
-.nav-drawer-item.is-disabled {
+.nav-drawer.open .nav-drawer-item.is-disabled {
   color: var(--text-muted);
   opacity: 0.55;
   cursor: default;
@@ -376,7 +533,8 @@ label.btn,
   background: var(--primary-soft);
 }
 
-.nav-customize-btn:hover {
+.nav-drawer.open .nav-customize-btn:hover {
+  background: var(--primary-soft);
   filter: brightness(0.95);
 }
 
@@ -387,6 +545,9 @@ label.btn,
   display: flex;
   min-height: 100vh;
   padding-top: var(--topbar-height);
+  transition:
+    opacity 0.18s cubic-bezier(0.4, 0, 1, 1),
+    transform 0.18s cubic-bezier(0.4, 0, 1, 1);
 }
 
 /* Lista de asignaturas (en modal Asignaturas) */
@@ -438,6 +599,12 @@ label.btn,
   border-color: var(--ev-color, var(--border-strong));
   box-shadow: var(--shadow-sm);
   filter: brightness(0.97);
+  transform: translateY(-1.5px);
+}
+
+.course-item:active {
+  transform: translateY(0) scale(0.985);
+  transition-duration: 0.08s;
 }
 
 [data-theme="dark"] .course-item:hover {
@@ -563,7 +730,15 @@ label.btn,
   font-weight: 500;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+  transition:
+    background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.18s ease,
+    box-shadow 0.2s ease,
+    transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.segmented button:active {
+  transform: scale(0.95);
 }
 
 .segmented button.active {
@@ -629,12 +804,19 @@ label.btn,
   font-weight: 600;
   font-size: 13px;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.08s, opacity 0.15s;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease;
   white-space: nowrap;
 }
 
 .btn:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: translateY(0) scale(0.965);
+  transition-duration: 0.08s;
 }
 
 .btn-block {
@@ -649,11 +831,13 @@ label.btn,
 .btn-primary {
   background: var(--primary);
   color: #fff;
-  box-shadow: 0 2px 6px rgba(79, 70, 229, 0.25);
+  box-shadow: 0 2px 8px -2px rgba(79, 70, 229, 0.32);
 }
 
 .btn-primary:hover:not(:disabled) {
   background: var(--primary-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px -4px rgba(79, 70, 229, 0.42);
 }
 
 .btn-secondary {
@@ -665,6 +849,7 @@ label.btn,
 .btn-secondary:hover {
   background: var(--bg-subtle);
   border-color: var(--border-strong);
+  transform: translateY(-1px);
 }
 
 .btn-danger-ghost {
@@ -686,12 +871,20 @@ label.btn,
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .icon-btn:hover {
   background: var(--bg-subtle);
   color: var(--text-main);
+  transform: scale(1.06);
+}
+
+.icon-btn:active {
+  transform: scale(0.9);
 }
 
 /* ===========================
@@ -717,6 +910,8 @@ label.btn,
   padding: 20px;
   max-width: 1360px;
   margin: 0 auto;
+  transition: background-color 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease;
+  animation: pageRiseIn 0.4s 45ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .schedule-scroll {
@@ -829,7 +1024,26 @@ label.btn,
   cursor: grab;
   z-index: 2;
   user-select: none;
-  transition: height 0.14s ease, transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+  transition:
+    height 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.16s ease;
+}
+
+.event-block.slot-enter {
+  animation: slotPopIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+@keyframes slotPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.93) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
 }
 
 .event-block:active {
@@ -845,9 +1059,10 @@ label.btn,
   box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.3);
 }
 
-.event-block:hover {
+.event-block:hover:not(.resizing):not(.dragging) {
   z-index: 10;
-  box-shadow: 0 7px 18px -5px rgba(15, 23, 42, 0.24);
+  transform: translateY(-1.5px);
+  box-shadow: 0 8px 20px -5px rgba(15, 23, 42, 0.24);
 }
 
 .event-block.has-conflict {
@@ -1154,13 +1369,12 @@ label.btn,
 }
 
 /* ===========================
-   Modales
+   Modales con entrada y salida suaves (60fps en Chrome y móvil)
    =========================== */
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.52);
-  backdrop-filter: blur(4px);
+  background: rgba(15, 23, 42, 0.48);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1168,6 +1382,19 @@ label.btn,
   z-index: 120;
   overscroll-behavior: contain;
   touch-action: none;
+  opacity: 0;
+  transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity;
+}
+
+.modal-overlay.is-open {
+  opacity: 1;
+}
+
+.modal-overlay.is-closing {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.19s cubic-bezier(0.4, 0, 1, 1);
 }
 
 .modal-overlay[hidden] {
@@ -1185,16 +1412,29 @@ label.btn,
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: modalIn 0.16s ease-out;
+  opacity: 0;
+  transform: translateY(16px) scale(0.955);
+  transition:
+    opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
+}
+
+.modal-overlay.is-open .modal {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.modal-overlay.is-closing .modal {
+  opacity: 0;
+  transform: translateY(10px) scale(0.965);
+  transition:
+    opacity 0.18s cubic-bezier(0.4, 0, 1, 1),
+    transform 0.18s cubic-bezier(0.4, 0, 1, 1);
 }
 
 .modal.modal-sm {
   max-width: 420px;
-}
-
-@keyframes modalIn {
-  from { opacity: 0; transform: translateY(8px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .modal-header {
@@ -1353,18 +1593,25 @@ label.btn,
   border-radius: 50%;
   border: 2px solid transparent;
   cursor: pointer;
-  transition: transform 0.12s, box-shadow 0.12s;
+  transition:
+    transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.16s ease,
+    border-color 0.16s ease;
   padding: 0;
 }
 
 .swatch:hover {
-  transform: scale(1.12);
+  transform: scale(1.14);
+}
+
+.swatch:active {
+  transform: scale(0.94);
 }
 
 .swatch.active {
   border-color: var(--text-main);
   box-shadow: 0 0 0 2px var(--bg-surface) inset;
-  transform: scale(1.1);
+  transform: scale(1.12);
 }
 
 .custom-color-input {
@@ -1418,15 +1665,20 @@ label.btn,
   font-weight: 500;
   box-shadow: var(--shadow-lg);
   opacity: 0;
-  transform: translateY(10px);
+  transform: translateY(14px) scale(0.96);
   pointer-events: none;
-  transition: opacity 0.2s, transform 0.2s;
+  transition:
+    opacity 0.22s cubic-bezier(0.4, 0, 1, 1),
+    transform 0.24s cubic-bezier(0.4, 0, 1, 1);
   z-index: 200;
 }
 
 .toast.show {
   opacity: 1;
-  transform: translateY(0);
+  transform: translateY(0) scale(1);
+  transition:
+    opacity 0.26s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* ===========================
@@ -1548,5 +1800,25 @@ label.btn,
   .event-block {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topbar,
+  .schedule-actions-bar,
+  .schedule-card,
+  .app-shell,
+  .modal-overlay,
+  .modal,
+  .export-popover,
+  .nav-backdrop,
+  .nav-drawer,
+  .nav-drawer-item,
+  .event-block,
+  .btn,
+  .btn-topbar,
+  .toast {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
   }
 }

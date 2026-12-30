@@ -26,6 +26,21 @@
 
   let state = loadState();
   let previousUnlocked = new Set();
+  let previousApproved = new Set(state.approved);
+
+  const motion = window.AppMotion || {
+    prefersReducedMotion: () => false,
+    isModalOpen: el => Boolean(el && !el.hidden),
+    openModal: el => { if (el) { el.hidden = false; el.classList.add('is-open'); } },
+    closeModal: (el, cb) => { if (el) { el.classList.remove('is-open', 'is-closing'); el.hidden = true; } if (cb) cb(); },
+    isPopoverOpen: el => Boolean(el && !el.hidden),
+    setPopoverOpen: (pop, btn, open) => { if (pop) pop.hidden = !open; if (btn) btn.setAttribute('aria-expanded', String(Boolean(open))); },
+    setDrawerOpen: (drawer, backdrop, btn, open) => {
+      if (drawer) { drawer.classList.toggle('open', Boolean(open)); drawer.setAttribute('aria-hidden', String(!open)); }
+      if (backdrop) { backdrop.hidden = !open; backdrop.classList.toggle('is-open', Boolean(open)); }
+      if (btn) btn.setAttribute('aria-expanded', String(Boolean(open)));
+    },
+  };
 
   let customState = {
     active: false,
@@ -47,6 +62,9 @@
   let toastTimer = null;
   let isGenerating = false;
   let cachedUniformCardHeight = 148;
+  let modeTransitionTimer = null;
+  let modeTransitionToken = 0;
+  let trayHideTimer = null;
 
   /* ===========================
      Persistencia
@@ -127,12 +145,61 @@
     }
   }
 
+  function playOneShotClass(el, className, fallbackMs = 400) {
+    if (!el || motion.prefersReducedMotion()) return;
+    el.classList.remove(className);
+    void el.offsetWidth;
+    el.classList.add(className);
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      el.classList.remove(className);
+    };
+    el.addEventListener('animationend', cleanup, { once: true });
+    setTimeout(cleanup, fallbackMs + 80);
+  }
+
+  function setPendingTrayVisible(visible) {
+    const trayEl = document.getElementById('pendingTray');
+    if (!trayEl) return;
+    if (trayHideTimer) {
+      clearTimeout(trayHideTimer);
+      trayHideTimer = null;
+    }
+
+    if (visible) {
+      trayEl.classList.remove('is-tray-hiding');
+      if (trayEl.hidden) {
+        trayEl.hidden = false;
+        if (!motion.prefersReducedMotion()) {
+          void trayEl.offsetWidth;
+        }
+      }
+      trayEl.classList.add('is-tray-visible');
+    } else {
+      if (trayEl.hidden || motion.prefersReducedMotion()) {
+        trayEl.classList.remove('is-tray-visible', 'is-tray-hiding');
+        trayEl.hidden = true;
+        return;
+      }
+      trayEl.classList.remove('is-tray-visible');
+      trayEl.classList.add('is-tray-hiding');
+      trayHideTimer = setTimeout(() => {
+        trayHideTimer = null;
+        if (trayEl.classList.contains('is-tray-visible')) return;
+        trayEl.hidden = true;
+        trayEl.classList.remove('is-tray-hiding');
+      }, 240);
+    }
+  }
+
   function openCustomWelcomeModal() {
     const modal = document.getElementById('customWelcomeModal');
     const chk = document.getElementById('welcomeDontShowAgain');
     if (!modal) return;
     if (chk) chk.checked = isWelcomeHidden();
-    modal.hidden = false;
+    motion.openModal(modal);
     syncScrollLock();
   }
 
@@ -140,7 +207,7 @@
     const modal = document.getElementById('customWelcomeModal');
     const chk = document.getElementById('welcomeDontShowAgain');
     if (chk) setWelcomeHidden(chk.checked);
-    if (modal) modal.hidden = true;
+    motion.closeModal(modal);
     syncScrollLock();
   }
 
@@ -186,10 +253,7 @@
   function syncScrollLock() {
     const navDrawer = document.getElementById('navDrawer');
     const modalIds = ['detailModal', 'moveCourseModal', 'exportReadyModal', 'customWelcomeModal'];
-    const anyModal = modalIds.some(id => {
-      const el = document.getElementById(id);
-      return el && !el.hidden;
-    });
+    const anyModal = modalIds.some(id => motion.isModalOpen(document.getElementById(id)));
     const lock = Boolean((navDrawer && navDrawer.classList.contains('open')) || anyModal);
     document.documentElement.classList.toggle('scroll-locked', lock);
     document.body.classList.toggle('scroll-locked', lock);
@@ -199,8 +263,7 @@
     const pop = document.getElementById('exportPopover');
     const btn = document.getElementById('exportToggleBtn');
     if (!pop || !btn) return;
-    pop.hidden = !open;
-    btn.setAttribute('aria-expanded', String(open));
+    motion.setPopoverOpen(pop, btn, open);
   }
 
   function syncCustomModeToggleButton() {
@@ -420,12 +483,12 @@
       </div>
     `;
 
-    document.getElementById('detailModal').hidden = false;
+    motion.openModal(document.getElementById('detailModal'));
     syncScrollLock();
   }
 
   function closeDetailModal() {
-    document.getElementById('detailModal').hidden = true;
+    motion.closeModal(document.getElementById('detailModal'));
     syncScrollLock();
   }
 
@@ -492,12 +555,17 @@
     }
 
     const newlyUnlocked = new Set();
+    const newlyApproved = new Set();
     if (animateNewlyUnlocked) {
       for (const s of currentUnlocked) {
         if (!previousUnlocked.has(s)) newlyUnlocked.add(s);
       }
+      for (const s of approvedSet) {
+        if (!previousApproved.has(s)) newlyApproved.add(s);
+      }
     }
     previousUnlocked = currentUnlocked;
+    previousApproved = new Set(approvedSet);
 
     board.innerHTML = '';
 
@@ -557,7 +625,7 @@
             : 'state-locked';
 
         const card = document.createElement('div');
-        card.className = `course-card ${stateClass}${newlyUnlocked.has(course.sigla) ? ' just-unlocked' : ''}`;
+        card.className = `course-card ${stateClass}${newlyUnlocked.has(course.sigla) ? ' just-unlocked' : ''}${newlyApproved.has(course.sigla) ? ' just-approved' : ''}`;
         card.dataset.sigla = course.sigla;
         card.style.setProperty('--cat-color', cat ? cat.color : '#3584cc');
         card.style.gridColumn = String(semNum);
@@ -673,8 +741,9 @@
     document.body.classList.toggle('plan-generated', generated);
     document.body.classList.toggle('tray-collapsed', active && !generated && customState.trayCollapsed);
 
-    document.getElementById('customToolbar').hidden = !active;
-    document.getElementById('pendingTray').hidden = !active || generated;
+    const toolbar = document.getElementById('customToolbar');
+    if (toolbar) toolbar.hidden = !active;
+    setPendingTrayVisible(active && !generated);
 
     document.getElementById('normalStatsPanel').hidden = active;
     document.getElementById('normalFooterActions').hidden = active;
@@ -687,83 +756,154 @@
 
     const titleEl = document.getElementById('careerTitle');
     if (titleEl) {
-      titleEl.textContent = active ? 'Malla Personalizada' : 'Malla Interactiva';
+      const nextTitle = active ? 'Malla Personalizada' : 'Malla Interactiva';
+      if (titleEl.textContent !== nextTitle) {
+        titleEl.textContent = nextTitle;
+        playOneShotClass(titleEl, 'is-title-swap', 300);
+      }
     }
   }
 
   function enterCustomMode() {
+    const myToken = ++modeTransitionToken;
+    if (modeTransitionTimer) {
+      clearTimeout(modeTransitionTimer);
+      modeTransitionTimer = null;
+    }
+
     const approvedNow = [...state.approved];
     const approvedNowSet = new Set(approvedNow);
     const saved = loadSavedCustomPlan();
     const defaultSem = suggestNextSemester(approvedNow);
 
-    if (saved) {
-      const startSem = Math.max(1, Math.min(data.totalSemesters, Number(saved.startSemester) || defaultSem));
-      const cleanPlacements = {};
-      for (const [s, sem] of Object.entries(saved.placements || {})) {
-        const sNum = Math.max(1, Number(sem) || 1);
-        if (!approvedNowSet.has(s) && bySigla.has(s) && sNum >= startSem) {
-          cleanPlacements[s] = sNum;
+    const applyEnter = () => {
+      if (myToken !== modeTransitionToken) return;
+      if (saved) {
+        const startSem = Math.max(1, Math.min(data.totalSemesters, Number(saved.startSemester) || defaultSem));
+        const cleanPlacements = {};
+        for (const [s, sem] of Object.entries(saved.placements || {})) {
+          const sNum = Math.max(1, Number(sem) || 1);
+          if (!approvedNowSet.has(s) && bySigla.has(s) && sNum >= startSem) {
+            cleanPlacements[s] = sNum;
+          }
         }
+        const cleanPinned = (Array.isArray(saved.pinned) ? saved.pinned : []).filter(
+          s => !approvedNowSet.has(s) && Object.prototype.hasOwnProperty.call(cleanPlacements, s)
+        );
+        const hasAnyPlaced = Object.keys(cleanPlacements).length > 0;
+        const effectiveStart = hasAnyPlaced ? startSem : defaultSem;
+        const maxPlaced = Object.values(cleanPlacements).reduce((m, v) => Math.max(m, v), effectiveStart);
+        const hasGen = Boolean(saved.hasGenerated && hasAnyPlaced);
+
+        customState = {
+          active: true,
+          approved: approvedNow,
+          startSemester: effectiveStart,
+          activeSem: hasAnyPlaced ? Math.max(effectiveStart, Number(saved.activeSem) || effectiveStart) : effectiveStart,
+          maxSct: Math.max(10, Math.min(80, Number(saved.maxSct) || 35)),
+          placements: cleanPlacements,
+          pinned: cleanPinned,
+          totalSemesters: hasGen
+            ? Math.max(effectiveStart, maxPlaced)
+            : Math.max(data.totalSemesters, effectiveStart, maxPlaced),
+          trayCollapsed: true,
+          hasGenerated: hasGen,
+        };
+      } else {
+        customState = {
+          active: true,
+          approved: approvedNow,
+          startSemester: defaultSem,
+          activeSem: defaultSem,
+          maxSct: 35,
+          placements: {},
+          pinned: [],
+          totalSemesters: Math.max(data.totalSemesters, defaultSem),
+          trayCollapsed: true,
+          hasGenerated: false,
+        };
       }
-      const cleanPinned = (Array.isArray(saved.pinned) ? saved.pinned : []).filter(
-        s => !approvedNowSet.has(s) && Object.prototype.hasOwnProperty.call(cleanPlacements, s)
-      );
-      const hasAnyPlaced = Object.keys(cleanPlacements).length > 0;
-      const effectiveStart = hasAnyPlaced ? startSem : defaultSem;
-      const maxPlaced = Object.values(cleanPlacements).reduce((m, v) => Math.max(m, v), effectiveStart);
-      const hasGen = Boolean(saved.hasGenerated && hasAnyPlaced);
 
-      customState = {
-        active: true,
-        approved: approvedNow,
-        startSemester: effectiveStart,
-        activeSem: hasAnyPlaced ? Math.max(effectiveStart, Number(saved.activeSem) || effectiveStart) : effectiveStart,
-        maxSct: Math.max(10, Math.min(80, Number(saved.maxSct) || 35)),
-        placements: cleanPlacements,
-        pinned: cleanPinned,
-        totalSemesters: hasGen
-          ? Math.max(effectiveStart, maxPlaced)
-          : Math.max(data.totalSemesters, effectiveStart, maxPlaced),
-        trayCollapsed: true,
-        hasGenerated: hasGen,
-      };
-    } else {
-      customState = {
-        active: true,
-        approved: approvedNow,
-        startSemester: defaultSem,
-        activeSem: defaultSem,
-        maxSct: 35,
-        placements: {},
-        pinned: [],
-        totalSemesters: Math.max(data.totalSemesters, defaultSem),
-        trayCollapsed: true,
-        hasGenerated: false,
-      };
+      // Cajón cerrado por defecto y avisos contraídos al entrar
+      openNoticeKeys.clear();
+      lastAnimatedSiglas = new Set();
+
+      const boardEl = document.getElementById('mallaBoard');
+      const toolbarEl = document.getElementById('customToolbar');
+      if (boardEl) boardEl.classList.remove('is-mode-exiting');
+      if (toolbarEl) toolbarEl.classList.remove('is-mode-exiting');
+
+      syncModeVisibility();
+      renderCustomMode();
+      playOneShotClass(toolbarEl, 'is-toolbar-enter', 360);
+      playOneShotClass(boardEl, 'is-board-enter', 360);
+      scrollToSemesterColumn(customState.activeSem);
+
+      if (!isWelcomeHidden()) {
+        const delay = motion.prefersReducedMotion() ? 0 : 190;
+        modeTransitionTimer = setTimeout(() => {
+          modeTransitionTimer = null;
+          if (myToken !== modeTransitionToken || !customState.active) return;
+          openCustomWelcomeModal();
+        }, delay);
+      }
+    };
+
+    if (motion.prefersReducedMotion()) {
+      applyEnter();
+      return;
     }
 
-    // Cajón cerrado por defecto y avisos contraídos al entrar
-    openNoticeKeys.clear();
-
-    lastAnimatedSiglas = new Set();
-    syncModeVisibility();
-    renderCustomMode();
-    scrollToSemesterColumn(customState.activeSem);
-    if (!isWelcomeHidden()) {
-      openCustomWelcomeModal();
-    }
+    const boardEl = document.getElementById('mallaBoard');
+    if (boardEl) boardEl.classList.add('is-mode-exiting');
+    modeTransitionTimer = setTimeout(() => {
+      modeTransitionTimer = null;
+      applyEnter();
+    }, 145);
   }
 
   function exitCustomMode() {
+    const myToken = ++modeTransitionToken;
+    if (modeTransitionTimer) {
+      clearTimeout(modeTransitionTimer);
+      modeTransitionTimer = null;
+    }
+
     // Salir sin guardar descarta cambios no guardados: no persiste en localStorage
-    customState.active = false;
     document.body.classList.remove('custom-thinking');
     const welcomeModal = document.getElementById('customWelcomeModal');
-    if (welcomeModal) welcomeModal.hidden = true;
-    syncScrollLock();
-    syncModeVisibility();
-    render(false);
+    if (motion.isModalOpen(welcomeModal)) {
+      motion.closeModal(welcomeModal);
+    }
+    setPendingTrayVisible(false);
+
+    const applyExit = () => {
+      if (myToken !== modeTransitionToken) return;
+      customState.active = false;
+      const boardEl = document.getElementById('mallaBoard');
+      const toolbarEl = document.getElementById('customToolbar');
+      if (boardEl) boardEl.classList.remove('is-mode-exiting');
+      if (toolbarEl) toolbarEl.classList.remove('is-mode-exiting');
+
+      syncScrollLock();
+      syncModeVisibility();
+      render(false);
+      playOneShotClass(boardEl, 'is-board-enter', 360);
+    };
+
+    if (motion.prefersReducedMotion()) {
+      applyExit();
+      return;
+    }
+
+    const boardEl = document.getElementById('mallaBoard');
+    const toolbarEl = document.getElementById('customToolbar');
+    if (boardEl) boardEl.classList.add('is-mode-exiting');
+    if (toolbarEl) toolbarEl.classList.add('is-mode-exiting');
+    modeTransitionTimer = setTimeout(() => {
+      modeTransitionTimer = null;
+      applyExit();
+    }, 145);
   }
 
   function getEffectiveTotalSemesters() {
@@ -1062,7 +1202,7 @@
   function createCollapsibleNotice({ key, variantClass, icon, title, count, bodyHtml }) {
     const isOpen = openNoticeKeys.has(key);
     const card = document.createElement('div');
-    card.className = `notice-card ${variantClass}`;
+    card.className = `notice-card ${variantClass}${isOpen ? ' is-open' : ''}`;
 
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -1075,21 +1215,26 @@
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
     `;
 
+    const collapseWrap = document.createElement('div');
+    collapseWrap.className = 'notice-body-collapse';
+    const inner = document.createElement('div');
+    inner.className = 'notice-body-inner';
     const body = document.createElement('div');
     body.className = 'notice-body';
-    body.hidden = !isOpen;
     body.innerHTML = bodyHtml;
+    inner.appendChild(body);
+    collapseWrap.appendChild(inner);
 
     btn.addEventListener('click', () => {
-      const willOpen = body.hidden;
-      body.hidden = !willOpen;
+      const willOpen = !card.classList.contains('is-open');
+      card.classList.toggle('is-open', willOpen);
       btn.setAttribute('aria-expanded', String(willOpen));
       if (willOpen) openNoticeKeys.add(key);
       else openNoticeKeys.delete(key);
     });
 
     card.appendChild(btn);
-    card.appendChild(body);
+    card.appendChild(collapseWrap);
     return card;
   }
 
@@ -1490,12 +1635,12 @@
     const returnBtn = document.getElementById('returnToTrayBtn');
     if (returnBtn) returnBtn.hidden = Boolean(customState.hasGenerated);
 
-    document.getElementById('moveCourseModal').hidden = false;
+    motion.openModal(document.getElementById('moveCourseModal'));
     syncScrollLock();
   }
 
   function closeMoveCourseModal() {
-    document.getElementById('moveCourseModal').hidden = true;
+    motion.closeModal(document.getElementById('moveCourseModal'));
     moveTargetSigla = null;
     syncScrollLock();
   }
@@ -1606,10 +1751,12 @@
 
     const boardClone = board.cloneNode(true);
     boardClone.removeAttribute('id');
+    boardClone.classList.remove('is-board-enter', 'is-mode-exiting');
     boardClone.style.margin = '0 auto';
+    boardClone.style.animation = 'none';
     boardClone.querySelectorAll('.is-active-column').forEach(el => el.classList.remove('is-active-column'));
-    boardClone.querySelectorAll('.card-fly-in, .just-unlocked').forEach(el => {
-      el.classList.remove('card-fly-in', 'just-unlocked');
+    boardClone.querySelectorAll('.card-fly-in, .just-unlocked, .just-approved').forEach(el => {
+      el.classList.remove('card-fly-in', 'just-unlocked', 'just-approved');
       el.style.animation = 'none';
     });
     boardClone.querySelectorAll('.custom-col-empty').forEach(el => el.remove());
@@ -1650,6 +1797,8 @@
         noticesClone.style.margin = '16px 0 0 0';
 
         noticesClone.querySelectorAll('.notice-card').forEach(card => {
+          card.classList.add('is-open');
+          card.style.animation = 'none';
           const toggleBtn = card.querySelector('.notice-toggle');
           if (toggleBtn) {
             const headerEl = document.createElement('div');
@@ -1661,6 +1810,11 @@
               headerEl.appendChild(node.cloneNode(true));
             });
             toggleBtn.replaceWith(headerEl);
+          }
+          const collapseEl = card.querySelector('.notice-body-collapse');
+          if (collapseEl) {
+            collapseEl.style.display = 'block';
+            collapseEl.style.opacity = '1';
           }
           const bodyEl = card.querySelector('.notice-body');
           if (bodyEl) {
@@ -1764,13 +1918,13 @@
       sendBtn.hidden = !canShare;
     }
 
-    document.getElementById('exportReadyModal').hidden = false;
+    motion.openModal(document.getElementById('exportReadyModal'));
     syncScrollLock();
   }
 
   function closeExportReadyModal() {
     const modal = document.getElementById('exportReadyModal');
-    if (modal) modal.hidden = true;
+    motion.closeModal(modal);
     if (pendingShare && pendingShare.blobUrl) {
       const oldUrl = pendingShare.blobUrl;
       setTimeout(() => URL.revokeObjectURL(oldUrl), 30000);
@@ -1829,10 +1983,7 @@
     const setNavOpen = open => {
       if (!navDrawer || !navBackdrop || !navToggleBtn) return;
       if (open) setExportPopoverOpen(false);
-      navDrawer.classList.toggle('open', open);
-      navDrawer.setAttribute('aria-hidden', String(!open));
-      navToggleBtn.setAttribute('aria-expanded', String(open));
-      navBackdrop.hidden = !open;
+      motion.setDrawerOpen(navDrawer, navBackdrop, navToggleBtn, open);
       syncScrollLock();
     };
 
@@ -1866,14 +2017,14 @@
     on('exportToggleBtn', 'click', e => {
       e.stopPropagation();
       const pop = document.getElementById('exportPopover');
-      setExportPopoverOpen(pop ? pop.hidden : false);
+      setExportPopoverOpen(pop ? !motion.isPopoverOpen(pop) : false);
     });
     on('downloadMallaPngOption', 'click', () => handleExportMalla(false));
     on('sendMallaPngOption', 'click', () => handleExportMalla(true));
     document.addEventListener('click', e => {
       const pop = document.getElementById('exportPopover');
       const btn = document.getElementById('exportToggleBtn');
-      if (pop && !pop.hidden && !pop.contains(e.target) && (!btn || !btn.contains(e.target))) {
+      if (pop && motion.isPopoverOpen(pop) && !pop.contains(e.target) && (!btn || !btn.contains(e.target))) {
         setExportPopoverOpen(false);
       }
     });
@@ -1977,11 +2128,11 @@
       const moveModal = document.getElementById('moveCourseModal');
       const detailModal = document.getElementById('detailModal');
 
-      if (exportPop && !exportPop.hidden) setExportPopoverOpen(false);
-      else if (exportReady && !exportReady.hidden) closeExportReadyModal();
-      else if (welcomeModal && !welcomeModal.hidden) closeCustomWelcomeModal();
-      else if (moveModal && !moveModal.hidden) closeMoveCourseModal();
-      else if (detailModal && !detailModal.hidden) closeDetailModal();
+      if (exportPop && motion.isPopoverOpen(exportPop)) setExportPopoverOpen(false);
+      else if (exportReady && motion.isModalOpen(exportReady)) closeExportReadyModal();
+      else if (welcomeModal && motion.isModalOpen(welcomeModal)) closeCustomWelcomeModal();
+      else if (moveModal && motion.isModalOpen(moveModal)) closeMoveCourseModal();
+      else if (detailModal && motion.isModalOpen(detailModal)) closeDetailModal();
       else if (navDrawer && navDrawer.classList.contains('open')) setNavOpen(false);
     });
   }

@@ -59,6 +59,21 @@
   let selectedColor = PALETTE[0];
   let selectedSlotType = 'Cátedra';
   let toastTimer = null;
+  let lastAddedSlotIds = new Set();
+
+  const motion = window.AppMotion || {
+    prefersReducedMotion: () => false,
+    isModalOpen: el => Boolean(el && !el.hidden),
+    openModal: el => { if (el) { el.hidden = false; el.classList.add('is-open'); } },
+    closeModal: (el, cb) => { if (el) { el.classList.remove('is-open', 'is-closing'); el.hidden = true; } if (cb) cb(); },
+    isPopoverOpen: el => Boolean(el && !el.hidden),
+    setPopoverOpen: (pop, btn, open) => { if (pop) pop.hidden = !open; if (btn) btn.setAttribute('aria-expanded', String(Boolean(open))); },
+    setDrawerOpen: (drawer, backdrop, btn, open) => {
+      if (drawer) { drawer.classList.toggle('open', Boolean(open)); drawer.setAttribute('aria-hidden', String(!open)); }
+      if (backdrop) { backdrop.hidden = !open; backdrop.classList.toggle('is-open', Boolean(open)); }
+      if (btn) btn.setAttribute('aria-expanded', String(Boolean(open)));
+    },
+  };
 
   // Estado del modal de bloque y ruletas
   let slotModalState = {
@@ -92,10 +107,7 @@
       'importProgressModal',
       'importConfirmModal',
     ];
-    const anyModalOpen = modalIds.some(id => {
-      const el = document.getElementById(id);
-      return el && !el.hidden;
-    });
+    const anyModalOpen = modalIds.some(id => motion.isModalOpen(document.getElementById(id)));
     const lock = drawerOpen || anyModalOpen;
     document.documentElement.classList.toggle('scroll-locked', lock);
     document.body.classList.toggle('scroll-locked', lock);
@@ -314,10 +326,7 @@
     const toggle = document.getElementById('navToggleBtn');
     if (!drawer || !backdrop || !toggle) return;
     if (open) setExportPopoverOpen(false);
-    drawer.classList.toggle('open', open);
-    drawer.setAttribute('aria-hidden', String(!open));
-    toggle.setAttribute('aria-expanded', String(open));
-    backdrop.hidden = !open;
+    motion.setDrawerOpen(drawer, backdrop, toggle, open);
     syncScrollLock();
   }
 
@@ -326,8 +335,7 @@
     const toggle = document.getElementById('exportToggleBtn');
     if (!menu || !toggle) return;
     if (open) setNavOpen(false);
-    menu.hidden = !open;
-    toggle.setAttribute('aria-expanded', String(open));
+    motion.setPopoverOpen(menu, toggle, open);
   }
 
   /* ===========================
@@ -603,7 +611,8 @@
         const leftPct = ev.col * widthPct;
 
         const card = document.createElement('div');
-        card.className = `event-block style-${state.cardStyle}${ev.hasConflict ? ' has-conflict' : ''}`;
+        const isFreshSlot = lastAddedSlotIds.has(ev.slot.id);
+        card.className = `event-block style-${state.cardStyle}${ev.hasConflict ? ' has-conflict' : ''}${isFreshSlot ? ' slot-enter' : ''}`;
         card.draggable = true;
         card.style.top = `${topPx}px`;
         card.style.height = `${heightPx}px`;
@@ -686,6 +695,8 @@
 
       board.appendChild(col);
     }
+
+    lastAddedSlotIds = new Set();
   }
 
   function startBlockResize(downEvent, ev, cardEl, dayCells, colors) {
@@ -1025,7 +1036,7 @@
   function openCoursesManagerModal() {
     const modal = document.getElementById('coursesManagerModal');
     if (modal) {
-      modal.hidden = false;
+      motion.openModal(modal);
       syncScrollLock();
     }
   }
@@ -1033,7 +1044,7 @@
   function closeCoursesManagerModal() {
     const modal = document.getElementById('coursesManagerModal');
     if (modal) {
-      modal.hidden = true;
+      motion.closeModal(modal);
       syncScrollLock();
     }
   }
@@ -1092,18 +1103,18 @@
       if (deleteBtn) deleteBtn.hidden = true;
     }
 
-    modal.hidden = false;
+    motion.openModal(modal);
     syncScrollLock();
     setTimeout(() => {
       const nameInput = document.getElementById('courseName');
       if (nameInput) nameInput.focus();
-    }, 40);
+    }, 60);
   }
 
   function closeCourseModal() {
     const modal = document.getElementById('courseModal');
     if (modal) {
-      modal.hidden = true;
+      motion.closeModal(modal);
       syncScrollLock();
     }
   }
@@ -1217,7 +1228,7 @@
     document.getElementById('deleteSlotBtn').hidden = !slotId;
     document.getElementById('saveSlotBtn').textContent = slotId ? 'Guardar' : 'Agregar';
 
-    modal.hidden = false;
+    motion.openModal(modal);
     syncScrollLock();
 
     if (useWheels) {
@@ -1244,7 +1255,7 @@
   function closeSlotModal() {
     const modal = document.getElementById('slotModal');
     if (modal) {
-      modal.hidden = true;
+      motion.closeModal(modal);
       syncScrollLock();
     }
   }
@@ -1292,14 +1303,16 @@
       }
       showToast('Bloque actualizado');
     } else {
+      const newSlotId = uid('s');
       targetCourse.slots.push({
-        id: uid('s'),
+        id: newSlotId,
         day,
         blockId,
         span: 1,
         type: selectedSlotType,
         room,
       });
+      lastAddedSlotIds = new Set([newSlotId]);
       showToast(`${selectedSlotType} agregada al horario`);
     }
 
@@ -1326,7 +1339,7 @@
   function openCustomizeModal() {
     const modal = document.getElementById('customizeModal');
     if (modal) {
-      modal.hidden = false;
+      motion.openModal(modal);
       syncScrollLock();
     }
   }
@@ -1334,7 +1347,7 @@
   function closeCustomizeModal() {
     const modal = document.getElementById('customizeModal');
     if (modal) {
-      modal.hidden = true;
+      motion.closeModal(modal);
       syncScrollLock();
     }
   }
@@ -1361,7 +1374,7 @@
 
     const modal = document.getElementById('exportReadyModal');
     if (modal) {
-      modal.hidden = false;
+      motion.openModal(modal);
       syncScrollLock();
     }
   }
@@ -1369,7 +1382,7 @@
   function closeExportReadyModal() {
     const modal = document.getElementById('exportReadyModal');
     if (modal) {
-      modal.hidden = true;
+      motion.closeModal(modal);
       syncScrollLock();
     }
     if (pendingShare && pendingShare.blobUrl) {
@@ -1445,6 +1458,10 @@
       cloneBoard.style.minWidth = '0';
     }
     clone.querySelectorAll('.ios-resize-handle, .resize-badge').forEach(el => el.remove());
+    clone.querySelectorAll('.slot-enter').forEach(el => {
+      el.classList.remove('slot-enter');
+      el.style.animation = 'none';
+    });
 
     wrapper.appendChild(clone);
     document.body.appendChild(wrapper);
@@ -1632,7 +1649,13 @@
     const modal = document.getElementById('importProgressModal');
     const txt = document.getElementById('importProgressText');
     if (txt && statusText) txt.textContent = statusText;
-    if (modal) modal.hidden = !open;
+    if (modal) {
+      if (open) {
+        if (!motion.isModalOpen(modal)) motion.openModal(modal);
+      } else {
+        motion.closeModal(modal);
+      }
+    }
     syncScrollLock();
   }
 
@@ -1645,14 +1668,14 @@
       const nSlots = parsed.totalSlots;
       summary.textContent = `Se encontraron ${nCourses} ${nCourses === 1 ? 'asignatura' : 'asignaturas'} y ${nSlots} ${nSlots === 1 ? 'bloque' : 'bloques'} en el PDF.`;
     }
-    if (modal) modal.hidden = false;
+    if (modal) motion.openModal(modal);
     syncScrollLock();
   }
 
   function closeImportConfirmModal() {
     pendingSigaImport = null;
     const modal = document.getElementById('importConfirmModal');
-    if (modal) modal.hidden = true;
+    if (modal) motion.closeModal(modal);
     syncScrollLock();
   }
 
@@ -1663,20 +1686,26 @@
       mode === 'merge' ? state.courses.map(c => String(c.color || '').toLowerCase()) : []
     );
 
+    const importedSlotIds = new Set();
+
     if (mode === 'replace') {
       state.courses = parsed.courses.map(imp => ({
         id: uid('course'),
         name: imp.name,
         professor: imp.professor || '',
         color: pickNextColor(usedColors),
-        slots: (imp.slots || []).map(s => ({
-          id: uid('slot'),
-          day: Number(s.day),
-          blockId: s.blockId,
-          span: Math.max(1, Number(s.span) || 1),
-          type: s.type || 'Cátedra',
-          room: s.room || '',
-        })),
+        slots: (imp.slots || []).map(s => {
+          const slotId = uid('slot');
+          importedSlotIds.add(slotId);
+          return {
+            id: slotId,
+            day: Number(s.day),
+            blockId: s.blockId,
+            span: Math.max(1, Number(s.span) || 1),
+            type: s.type || 'Cátedra',
+            room: s.room || '',
+          };
+        }),
       }));
     } else {
       const byName = new Map(state.courses.map(c => [normalizeCourseKey(c.name), c]));
@@ -1706,8 +1735,10 @@
             ex => Number(ex.day) === Number(s.day) && ex.blockId === s.blockId && Number(ex.span || 1) === Number(s.span || 1)
           );
           if (!dup) {
+            const slotId = uid('slot');
+            importedSlotIds.add(slotId);
             existing.slots.push({
-              id: uid('slot'),
+              id: slotId,
               day: Number(s.day),
               blockId: s.blockId,
               span: Math.max(1, Number(s.span) || 1),
@@ -1723,6 +1754,7 @@
       state.showSaturday = true;
     }
 
+    lastAddedSlotIds = importedSlotIds;
     saveState();
     render();
 
@@ -1845,14 +1877,14 @@
     on('exportToggleBtn', 'click', e => {
       e.stopPropagation();
       const menu = document.getElementById('exportPopover');
-      setExportPopoverOpen(menu ? menu.hidden : false);
+      setExportPopoverOpen(menu ? !motion.isPopoverOpen(menu) : false);
     });
     on('downloadPngOption', 'click', () => handleExportImage(false));
     on('sendPngOption', 'click', () => handleExportImage(true));
     document.addEventListener('click', e => {
       const menu = document.getElementById('exportPopover');
       const toggle = document.getElementById('exportToggleBtn');
-      if (menu && !menu.hidden && !menu.contains(e.target) && (!toggle || !toggle.contains(e.target))) {
+      if (menu && motion.isPopoverOpen(menu) && !menu.contains(e.target) && (!toggle || !toggle.contains(e.target))) {
         setExportPopoverOpen(false);
       }
     });
@@ -1978,13 +2010,13 @@
       const mgrModal = document.getElementById('coursesManagerModal');
       const custModal = document.getElementById('customizeModal');
 
-      if (exportPopover && !exportPopover.hidden) setExportPopoverOpen(false);
-      else if (importConfirm && !importConfirm.hidden) closeImportConfirmModal();
-      else if (exportReady && !exportReady.hidden) closeExportReadyModal();
-      else if (slotModal && !slotModal.hidden) closeSlotModal();
-      else if (courseModal && !courseModal.hidden) closeCourseModal();
-      else if (mgrModal && !mgrModal.hidden) closeCoursesManagerModal();
-      else if (custModal && !custModal.hidden) closeCustomizeModal();
+      if (exportPopover && motion.isPopoverOpen(exportPopover)) setExportPopoverOpen(false);
+      else if (importConfirm && motion.isModalOpen(importConfirm)) closeImportConfirmModal();
+      else if (exportReady && motion.isModalOpen(exportReady)) closeExportReadyModal();
+      else if (slotModal && motion.isModalOpen(slotModal)) closeSlotModal();
+      else if (courseModal && motion.isModalOpen(courseModal)) closeCourseModal();
+      else if (mgrModal && motion.isModalOpen(mgrModal)) closeCoursesManagerModal();
+      else if (custModal && motion.isModalOpen(custModal)) closeCustomizeModal();
       else if (drawer && drawer.classList.contains('open')) setNavOpen(false);
     });
   }

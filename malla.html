@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="malla.css?v=32" />
+  <link rel="stylesheet" href="malla.css?v=33" />
 </head>
 <body>
   <!-- Efecto ambiental (Breathing Aura / Ambient Thinking Glow) en modo Malla personalizada -->
@@ -166,10 +166,12 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
     </div>
-    <div class="tray-body" id="pendingTrayBody">
-      <div class="tray-grid" id="pendingTrayList"></div>
-      <div class="tray-empty" id="pendingTrayEmpty" hidden>
-        Todos los ramos pendientes ya están ubicados en tu malla personalizada.
+    <div class="tray-body-collapse" id="pendingTrayCollapse">
+      <div class="tray-body" id="pendingTrayBody">
+        <div class="tray-grid" id="pendingTrayList"></div>
+        <div class="tray-empty" id="pendingTrayEmpty" hidden>
+          Todos los ramos pendientes ya están ubicados en tu malla personalizada.
+        </div>
       </div>
     </div>
   </section>
@@ -269,8 +271,9 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
+  <script src="transitions.js?v=1" defer></script>
   <script src="malla-data.js?v=10" defer></script>
   <script src="malla-optimizer.js?v=3" defer></script>
-  <script src="malla.js?v=31" defer></script>
+  <script src="malla.js?v=32" defer></script>
 </body>
 </html>
