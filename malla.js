@@ -1539,8 +1539,8 @@
 
     const isCustom = customState.active;
     let visibleCols = data.totalSemesters;
-    let exportTitle = `Malla Interactiva — ${data.career} (${data.plan})`;
-    let exportSubtitle = `${data.campus} · ${state.creditSystem === 'usm' ? 'Créditos UTFSM' : 'Créditos SCT'}`;
+    let exportTitle = 'Malla Interactiva';
+    let exportSubtitle = `${data.career} · ${data.plan}`;
     let exportBadge = '';
     let filename = 'malla-interactiva.png';
 
