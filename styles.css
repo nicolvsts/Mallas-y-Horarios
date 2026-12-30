@@ -283,12 +283,9 @@ body.is-page-leaving .app-shell {
   transition-duration: 0.08s;
 }
 
-#openCoursesBtn:hover:not(:disabled) svg {
-  transform: translateY(-1px) scale(1.08);
-}
-
+#openCoursesBtn:hover:not(:disabled) svg,
 #openAddSlotBtn:hover:not(:disabled) svg {
-  transform: rotate(90deg) scale(1.08);
+  transform: translateY(-1px) scale(1.08);
 }
 
 #importSigaPdfBtn:hover:not(:disabled) svg {
@@ -1364,7 +1361,7 @@ body.is-page-leaving .app-shell {
   overscroll-behavior: contain;
   touch-action: none;
   opacity: 0;
-  transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1);
   will-change: opacity;
 }
 
@@ -1375,7 +1372,7 @@ body.is-page-leaving .app-shell {
 .modal-overlay.is-closing {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.19s cubic-bezier(0.4, 0, 1, 1);
+  transition: opacity 0.23s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .modal-overlay[hidden] {
@@ -1394,24 +1391,24 @@ body.is-page-leaving .app-shell {
   flex-direction: column;
   overflow: hidden;
   opacity: 0;
-  transform: translateY(16px) scale(0.955);
+  transform: translate3d(0, 26px, 0) scale(0.92);
   transition:
-    opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 0.28s cubic-bezier(0.3, 0.15, 0.15, 1),
+    transform 0.34s cubic-bezier(0.3, 0.15, 0.15, 1);
   will-change: transform, opacity;
 }
 
 .modal-overlay.is-open .modal {
   opacity: 1;
-  transform: translateY(0) scale(1);
+  transform: translate3d(0, 0, 0) scale(1);
 }
 
 .modal-overlay.is-closing .modal {
   opacity: 0;
-  transform: translateY(10px) scale(0.965);
+  transform: translate3d(0, 18px, 0) scale(0.93);
   transition:
-    opacity 0.18s cubic-bezier(0.4, 0, 1, 1),
-    transform 0.18s cubic-bezier(0.4, 0, 1, 1);
+    opacity 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.24s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .modal.modal-sm {

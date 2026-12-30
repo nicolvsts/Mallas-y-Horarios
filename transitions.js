@@ -100,7 +100,7 @@
       el.hidden = true;
       el.classList.remove('is-closing');
       if (typeof onClosed === 'function') onClosed();
-    }, 220);
+    }, 260);
     modalTimers.set(el, timer);
   }
 

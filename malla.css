@@ -921,7 +921,7 @@ body.is-page-leaving .pending-tray {
   overscroll-behavior: contain;
   touch-action: none;
   opacity: 0;
-  transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1);
   will-change: opacity;
 }
 
@@ -932,7 +932,7 @@ body.is-page-leaving .pending-tray {
 .modal-overlay.is-closing {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.19s cubic-bezier(0.4, 0, 1, 1);
+  transition: opacity 0.23s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .modal-overlay[hidden] {
@@ -950,24 +950,24 @@ body.is-page-leaving .pending-tray {
   flex-direction: column;
   box-shadow: 0 24px 56px -12px rgba(15, 23, 42, 0.36);
   opacity: 0;
-  transform: translateY(16px) scale(0.955);
+  transform: translate3d(0, 26px, 0) scale(0.92);
   transition:
-    opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 0.28s cubic-bezier(0.3, 0.15, 0.15, 1),
+    transform 0.34s cubic-bezier(0.3, 0.15, 0.15, 1);
   will-change: transform, opacity;
 }
 
 .modal-overlay.is-open .modal {
   opacity: 1;
-  transform: translateY(0) scale(1);
+  transform: translate3d(0, 0, 0) scale(1);
 }
 
 .modal-overlay.is-closing .modal {
   opacity: 0;
-  transform: translateY(10px) scale(0.965);
+  transform: translate3d(0, 18px, 0) scale(0.93);
   transition:
-    opacity 0.18s cubic-bezier(0.4, 0, 1, 1),
-    transform 0.18s cubic-bezier(0.4, 0, 1, 1);
+    opacity 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.24s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .modal-header {
@@ -2573,10 +2573,10 @@ body.custom-thinking .aura-3 {
     #ffffff 48%,
     #ffffff 100%
   ), #ffffff;
-  transform: translateY(22px) scale(0.94);
+  transform: translate3d(0, 28px, 0) scale(0.91);
   transition:
-    opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.36s cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 0.3s cubic-bezier(0.3, 0.15, 0.15, 1),
+    transform 0.36s cubic-bezier(0.3, 0.15, 0.15, 1);
 }
 
 .modal-overlay.is-open .welcome-modal .welcome-icon-badge {
