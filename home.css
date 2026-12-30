@@ -1,7 +1,3 @@
-@view-transition {
-  navigation: auto;
-}
-
 *, *::before, *::after {
   box-sizing: border-box;
 }
@@ -10,6 +6,7 @@ html, body {
   margin: 0;
   padding: 0;
   min-height: 100%;
+  overflow-x: clip;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background: #f3f5fb;
   color: #181c25;
@@ -126,7 +123,7 @@ html, body {
 }
 
 /* ===========================
-   Layout principal y transiciones de página
+   Layout principal y transiciones de cámara (zoom-in / zoom-out)
    =========================== */
 .home-shell {
   position: relative;
@@ -139,13 +136,45 @@ html, body {
   flex-direction: column;
   justify-content: center;
   gap: 34px;
-  transition: opacity 0.2s cubic-bezier(0.4, 0, 1, 1), transform 0.2s cubic-bezier(0.4, 0, 1, 1);
+  transform-origin: 50% var(--cam-origin-y, 50vh);
+  transition:
+    opacity 0.25s cubic-bezier(0.32, 0.08, 0.24, 1),
+    transform 0.26s cubic-bezier(0.32, 0.08, 0.24, 1);
+  will-change: transform, opacity;
 }
 
-body.is-page-leaving .home-shell {
+/* Entrando a una herramienta desde el Inicio: acercamiento de cámara */
+body.is-page-leaving.is-leaving-zoom-in .home-shell {
   opacity: 0;
-  transform: translateY(-10px) scale(0.986);
+  transform: scale(1.085);
   pointer-events: none;
+}
+
+body.is-page-leaving:not(.is-leaving-zoom-in) .home-shell {
+  opacity: 0;
+  transform: scale(0.95);
+  pointer-events: none;
+}
+
+/* Llegando al Inicio desde una herramienta: completa el retroceso de cámara */
+html.nav-enter-zoom-out .home-shell {
+  animation: homeCamZoomOutEnter 0.44s cubic-bezier(0.22, 0.8, 0.22, 1) backwards;
+}
+
+html.nav-enter-zoom-out .home-header,
+html.nav-enter-zoom-out .option-card {
+  animation: none;
+}
+
+@keyframes homeCamZoomOutEnter {
+  from {
+    opacity: 0;
+    transform: scale(1.085);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 .home-header {

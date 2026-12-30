@@ -1,7 +1,3 @@
-@view-transition {
-  navigation: auto;
-}
-
 *, *::before, *::after {
   box-sizing: border-box;
 }
@@ -31,6 +27,7 @@ html, body {
   margin: 0;
   padding: 0;
   min-height: 100%;
+  overflow-x: clip;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background: var(--bg);
   color: var(--text);
@@ -101,19 +98,84 @@ a.nav-drawer-item,
   to   { opacity: 1; transform: translateY(0); }
 }
 
-body.is-page-leaving .malla-topbar {
+/* Llegando desde el Inicio: completa el acercamiento de cámara */
+@keyframes camTopZoomIn {
+  from { opacity: 0; transform: scale(0.955); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+@keyframes camMainZoomIn {
+  from { opacity: 0; transform: scale(0.92); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+html.nav-enter-zoom-in .malla-topbar {
+  transform-origin: 50% 0%;
+  animation: camTopZoomIn 0.38s cubic-bezier(0.22, 0.8, 0.22, 1) backwards;
+}
+
+html.nav-enter-zoom-in .malla-main {
+  animation: camMainZoomIn 0.42s cubic-bezier(0.22, 0.8, 0.22, 1) backwards;
+}
+
+/* Saliendo hacia el Inicio: retroceso de cámara y atenuación */
+body.is-page-leaving.is-leaving-zoom-out .malla-topbar {
+  opacity: 0;
+  transform: scale(0.945) translateY(-4px);
+  transition:
+    opacity 0.25s cubic-bezier(0.32, 0.08, 0.24, 1),
+    transform 0.26s cubic-bezier(0.32, 0.08, 0.24, 1);
+  pointer-events: none;
+}
+
+body.is-page-leaving.is-leaving-zoom-out .malla-main {
+  opacity: 0;
+  transform: scale(0.89);
+  transition:
+    opacity 0.25s cubic-bezier(0.32, 0.08, 0.24, 1),
+    transform 0.26s cubic-bezier(0.32, 0.08, 0.24, 1);
+  pointer-events: none;
+}
+
+body.is-page-leaving.is-leaving-zoom-out .pending-tray {
+  opacity: 0;
+  transform: scale(0.92) translateY(14px);
+  transition:
+    opacity 0.22s cubic-bezier(0.32, 0.08, 0.24, 1),
+    transform 0.24s cubic-bezier(0.32, 0.08, 0.24, 1);
+  pointer-events: none;
+}
+
+body.is-page-leaving.is-leaving-zoom-out .nav-drawer.open {
+  opacity: 0;
+  transform: translate3d(0, 0, 0) scale(0.94);
+  transform-origin: 50% 50%;
+  transition:
+    opacity 0.22s cubic-bezier(0.32, 0.08, 0.24, 1),
+    transform 0.24s cubic-bezier(0.32, 0.08, 0.24, 1);
+  pointer-events: none;
+}
+
+body.is-page-leaving.is-leaving-zoom-out .nav-backdrop.is-open {
+  opacity: 0;
+  transition: opacity 0.22s ease;
+  pointer-events: none;
+}
+
+/* Cambio directo entre herramientas (Malla <-> Mi Horario) */
+body.is-page-leaving.is-leaving-switch .malla-topbar {
   opacity: 0;
   transform: translateY(-4px);
   pointer-events: none;
 }
 
-body.is-page-leaving .malla-main {
+body.is-page-leaving.is-leaving-switch .malla-main {
   opacity: 0;
-  transform: translateY(-6px) scale(0.992);
+  transform: translateY(-6px) scale(0.985);
   pointer-events: none;
 }
 
-body.is-page-leaving .pending-tray {
+body.is-page-leaving.is-leaving-switch .pending-tray {
   opacity: 0;
   transform: translateY(16px);
   pointer-events: none;
@@ -301,10 +363,11 @@ body.is-page-leaving .pending-tray {
   padding: 16px 20px 36px;
   max-width: 1920px;
   margin: 0 auto;
+  transform-origin: 50% var(--cam-origin-y, 50vh);
   transition:
     padding-bottom 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.18s cubic-bezier(0.4, 0, 1, 1),
-    transform 0.18s cubic-bezier(0.4, 0, 1, 1);
+    opacity 0.2s cubic-bezier(0.4, 0, 1, 1),
+    transform 0.2s cubic-bezier(0.4, 0, 1, 1);
   animation: mallaMainIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 

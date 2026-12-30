@@ -1,6 +1,7 @@
 (() => {
   'use strict';
 
+  const NAV_DIR_KEY = 'planificador-nav-dir';
   const modalTimers = new WeakMap();
   const modalFrames = new WeakMap();
   const popoverTimers = new WeakMap();
@@ -206,20 +207,43 @@
   }
 
   /* ===========================
-     Transiciones suaves entre páginas (Inicio <-> Malla <-> Horario)
+     Transiciones de cámara entre páginas (Inicio <-> Malla <-> Horario)
      =========================== */
+  function isHomePath(pathname) {
+    const clean = String(pathname || '').toLowerCase();
+    return clean === '' || clean === '/' || clean.endsWith('/index.html') || clean === 'index.html' || /\/$/.test(clean);
+  }
+
+  function resolveNavDirection(targetUrl) {
+    const fromHome = isHomePath(window.location.pathname);
+    const toHome = isHomePath(targetUrl.pathname);
+    if (toHome && !fromHome) return 'zoom-out';
+    if (fromHome && !toHome) return 'zoom-in';
+    return 'switch';
+  }
+
   function resetPageTransitionState(fromBfcache = false) {
     isNavigating = false;
     if (navTimer) {
       clearTimeout(navTimer);
       navTimer = null;
     }
-    document.body.classList.remove('is-page-leaving');
+    document.body.classList.remove(
+      'is-page-leaving',
+      'is-leaving-zoom-out',
+      'is-leaving-zoom-in',
+      'is-leaving-switch'
+    );
     document.querySelectorAll('.option-card.is-launching').forEach(el => {
       el.classList.remove('is-launching');
     });
 
     if (fromBfcache) {
+      document.documentElement.classList.remove(
+        'nav-enter-zoom-out',
+        'nav-enter-zoom-in',
+        'nav-enter-switch'
+      );
       const drawer = document.getElementById('navDrawer');
       const backdrop = document.getElementById('navBackdrop');
       const toggle = document.getElementById('navToggleBtn');
@@ -269,22 +293,44 @@
     if (isNavigating) return;
     isNavigating = true;
 
+    const targetUrl = new URL(anchor.href, window.location.href);
+    const dir = resolveNavDirection(targetUrl);
+
+    try {
+      sessionStorage.setItem(NAV_DIR_KEY, JSON.stringify({ dir, t: Date.now() }));
+    } catch {
+      // Ignorar si sessionStorage no está disponible
+    }
+
+    const originY = Math.round(window.scrollY + window.innerHeight * 0.5);
+    document.documentElement.style.setProperty('--cam-origin-y', `${originY}px`);
+
     const card = anchor.closest('.option-card');
     if (card) card.classList.add('is-launching');
 
     const drawer = document.getElementById('navDrawer');
     const backdrop = document.getElementById('navBackdrop');
     const toggle = document.getElementById('navToggleBtn');
-    if (drawer && isDrawerOpen(drawer)) {
+    if (dir === 'switch' && drawer && isDrawerOpen(drawer)) {
       setDrawerOpen(drawer, backdrop, toggle, false);
     }
 
-    document.body.classList.add('is-page-leaving');
+    document.body.classList.add('is-page-leaving', `is-leaving-${dir}`);
     const dest = anchor.href;
+    const delay = dir === 'switch' ? 190 : 265;
     navTimer = setTimeout(() => {
       window.location.href = dest;
-    }, 185);
+    }, delay);
   });
+
+  // Limpiar clase de entrada una vez completada la animación inicial
+  setTimeout(() => {
+    document.documentElement.classList.remove(
+      'nav-enter-zoom-out',
+      'nav-enter-zoom-in',
+      'nav-enter-switch'
+    );
+  }, 560);
 
   window.addEventListener('pageshow', e => {
     resetPageTransitionState(Boolean(e && e.persisted));
