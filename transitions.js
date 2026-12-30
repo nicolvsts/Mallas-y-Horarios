@@ -239,11 +239,6 @@
     });
 
     if (fromBfcache) {
-      document.documentElement.classList.remove(
-        'nav-enter-zoom-out',
-        'nav-enter-zoom-in',
-        'nav-enter-switch'
-      );
       const drawer = document.getElementById('navDrawer');
       const backdrop = document.getElementById('navBackdrop');
       const toggle = document.getElementById('navToggleBtn');
@@ -322,15 +317,6 @@
       window.location.href = dest;
     }, delay);
   });
-
-  // Limpiar clase de entrada una vez completada la animación inicial
-  setTimeout(() => {
-    document.documentElement.classList.remove(
-      'nav-enter-zoom-out',
-      'nav-enter-zoom-in',
-      'nav-enter-switch'
-    );
-  }, 560);
 
   window.addEventListener('pageshow', e => {
     resetPageTransitionState(Boolean(e && e.persisted));
