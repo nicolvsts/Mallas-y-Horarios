@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
   <script>try{var d=JSON.parse(sessionStorage.getItem('planificador-nav-dir')||'null');if(d&&Date.now()-d.t<4000){document.documentElement.classList.add('nav-enter-'+d.dir,'is-cam-entering');}sessionStorage.removeItem('planificador-nav-dir');}catch(e){}</script>
-  <link rel="stylesheet" href="malla.css?v=37" />
+  <link rel="stylesheet" href="malla.css?v=38" />
 </head>
 <body>
   <!-- Efecto ambiental (Breathing Aura / Ambient Thinking Glow) en modo Malla personalizada -->
@@ -53,7 +53,13 @@
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
       </button>
       <div class="title-block">
-        <h1 id="careerTitle">Malla Interactiva</h1>
+        <h1 id="careerTitle" class="title-wheel-heading" aria-label="Malla Interactiva">
+          <span class="title-static">Malla</span>
+          <span class="title-wheel" aria-hidden="true">
+            <span class="title-wheel-item title-wheel-normal">Interactiva</span>
+            <span class="title-wheel-item title-wheel-custom">Personalizada</span>
+          </span>
+        </h1>
       </div>
     </div>
 
@@ -275,6 +281,6 @@
   <script src="transitions.js?v=6" defer></script>
   <script src="malla-data.js?v=10" defer></script>
   <script src="malla-optimizer.js?v=3" defer></script>
-  <script src="malla.js?v=33" defer></script>
+  <script src="malla.js?v=34" defer></script>
 </body>
 </html>

@@ -354,13 +354,63 @@ body.is-page-leaving .malla-main {
   line-height: 1.2;
 }
 
-.title-block h1.is-title-swap {
-  animation: titleSwapIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+.title-wheel-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28em;
+  white-space: nowrap;
 }
 
-@keyframes titleSwapIn {
-  from { opacity: 0; transform: translateY(5px); }
-  to   { opacity: 1; transform: translateY(0); }
+.title-static {
+  flex-shrink: 0;
+}
+
+.title-wheel {
+  position: relative;
+  display: inline-grid;
+  align-items: center;
+  justify-items: start;
+  padding: 5px 0;
+  margin: -5px 0;
+  overflow: hidden;
+  perspective: 260px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+}
+
+.title-wheel-item {
+  grid-area: 1 / 1;
+  display: inline-block;
+  transform-origin: 50% 50%;
+  backface-visibility: hidden;
+  transition:
+    transform 0.44s cubic-bezier(0.28, 0.14, 0.16, 1),
+    opacity 0.34s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Estado normal (Interactiva visible, Personalizada esperando abajo en el tambor) */
+.title-wheel-normal {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) rotateX(0deg) scale(1);
+}
+
+.title-wheel-custom {
+  opacity: 0;
+  transform: translate3d(0, 112%, 0) rotateX(-54deg) scale(0.92);
+  pointer-events: none;
+}
+
+/* Estado Personalizada (Interactiva gira hacia arriba y Personalizada entra desde abajo) */
+.title-wheel-heading.is-custom .title-wheel-normal {
+  opacity: 0;
+  transform: translate3d(0, -112%, 0) rotateX(54deg) scale(0.92);
+  pointer-events: none;
+}
+
+.title-wheel-heading.is-custom .title-wheel-custom {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) rotateX(0deg) scale(1);
+  pointer-events: auto;
 }
 
 /* ===========================

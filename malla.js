@@ -735,6 +735,13 @@
     return Math.min(data.totalSemesters, Math.max(1, maxSem < data.totalSemesters ? maxSem + 1 : data.totalSemesters));
   }
 
+  function setCareerTitleCustom(isCustom) {
+    const titleEl = document.getElementById('careerTitle');
+    if (!titleEl) return;
+    titleEl.classList.toggle('is-custom', Boolean(isCustom));
+    titleEl.setAttribute('aria-label', isCustom ? 'Malla Personalizada' : 'Malla Interactiva');
+  }
+
   function syncModeVisibility() {
     const active = customState.active;
     const generated = Boolean(active && customState.hasGenerated);
@@ -754,15 +761,7 @@
     }
     setExportPopoverOpen(false);
     syncCustomModeToggleButton();
-
-    const titleEl = document.getElementById('careerTitle');
-    if (titleEl) {
-      const nextTitle = active ? 'Malla Personalizada' : 'Malla Interactiva';
-      if (titleEl.textContent !== nextTitle) {
-        titleEl.textContent = nextTitle;
-        playOneShotClass(titleEl, 'is-title-swap', 300);
-      }
-    }
+    setCareerTitleCustom(active);
   }
 
   function enterCustomMode() {
@@ -857,6 +856,7 @@
 
     const boardEl = document.getElementById('mallaBoard');
     if (boardEl) boardEl.classList.add('is-mode-exiting');
+    setCareerTitleCustom(true);
     modeTransitionTimer = setTimeout(() => {
       modeTransitionTimer = null;
       applyEnter();
@@ -901,6 +901,7 @@
     const toolbarEl = document.getElementById('customToolbar');
     if (boardEl) boardEl.classList.add('is-mode-exiting');
     if (toolbarEl) toolbarEl.classList.add('is-mode-exiting');
+    setCareerTitleCustom(false);
     modeTransitionTimer = setTimeout(() => {
       modeTransitionTimer = null;
       applyExit();
