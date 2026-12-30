@@ -2,15 +2,37 @@
   'use strict';
 
   const modalTimers = new WeakMap();
+  const modalFrames = new WeakMap();
   const popoverTimers = new WeakMap();
   const backdropTimers = new WeakMap();
+  const drawerFrames = new WeakMap();
   let isNavigating = false;
   let navTimer = null;
 
+  function cancelFramePair(map, el) {
+    const pair = map.get(el);
+    if (!pair) return;
+    if (pair.f1) cancelAnimationFrame(pair.f1);
+    if (pair.f2) cancelAnimationFrame(pair.f2);
+    map.delete(el);
+  }
+
+  function scheduleAfterPaint(map, el, fn) {
+    cancelFramePair(map, el);
+    const pair = { f1: 0, f2: 0 };
+    pair.f1 = requestAnimationFrame(() => {
+      pair.f1 = 0;
+      pair.f2 = requestAnimationFrame(() => {
+        pair.f2 = 0;
+        map.delete(el);
+        fn();
+      });
+    });
+    map.set(el, pair);
+  }
+
   function prefersReducedMotion() {
-    return Boolean(
-      window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    );
+    return false;
   }
 
   /* ===========================
@@ -30,6 +52,7 @@
       clearTimeout(prev);
       modalTimers.delete(el);
     }
+    cancelFramePair(modalFrames, el);
 
     el.dataset.open = 'true';
     el.classList.remove('is-closing');
@@ -40,9 +63,10 @@
       return;
     }
 
-    // Forzar cálculo de estilo inicial antes de activar transición
-    void el.offsetWidth;
-    el.classList.add('is-open');
+    scheduleAfterPaint(modalFrames, el, () => {
+      if (el.dataset.open !== 'true') return;
+      el.classList.add('is-open');
+    });
   }
 
   function closeModal(el, onClosed) {
@@ -56,6 +80,7 @@
       clearTimeout(prev);
       modalTimers.delete(el);
     }
+    cancelFramePair(modalFrames, el);
 
     el.dataset.open = 'false';
 
@@ -131,6 +156,13 @@
   /* ===========================
      Menú lateral + backdrop sincronizado
      =========================== */
+  function isDrawerOpen(drawerEl) {
+    if (!drawerEl) return false;
+    if (drawerEl.dataset.open === 'true') return true;
+    if (drawerEl.dataset.open === 'false') return false;
+    return drawerEl.classList.contains('open');
+  }
+
   function setDrawerOpen(drawerEl, backdropEl, toggleBtn, open) {
     if (!drawerEl || !backdropEl) return;
     const prev = backdropTimers.get(backdropEl);
@@ -138,20 +170,27 @@
       clearTimeout(prev);
       backdropTimers.delete(backdropEl);
     }
+    cancelFramePair(drawerFrames, drawerEl);
 
-    drawerEl.classList.toggle('open', Boolean(open));
-    drawerEl.setAttribute('aria-hidden', String(!open));
-    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', String(Boolean(open)));
+    const willOpen = Boolean(open);
+    drawerEl.dataset.open = String(willOpen);
+    drawerEl.setAttribute('aria-hidden', String(!willOpen));
+    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', String(willOpen));
 
-    if (open) {
+    if (willOpen) {
       backdropEl.hidden = false;
       if (prefersReducedMotion()) {
+        drawerEl.classList.add('open');
         backdropEl.classList.add('is-open');
         return;
       }
-      void backdropEl.offsetWidth;
-      backdropEl.classList.add('is-open');
+      scheduleAfterPaint(drawerFrames, drawerEl, () => {
+        if (drawerEl.dataset.open !== 'true') return;
+        drawerEl.classList.add('open');
+        backdropEl.classList.add('is-open');
+      });
     } else {
+      drawerEl.classList.remove('open');
       backdropEl.classList.remove('is-open');
       if (backdropEl.hidden || prefersReducedMotion()) {
         backdropEl.hidden = true;
@@ -159,9 +198,9 @@
       }
       const timer = setTimeout(() => {
         backdropTimers.delete(backdropEl);
-        if (drawerEl.classList.contains('open')) return;
+        if (drawerEl.dataset.open === 'true') return;
         backdropEl.hidden = true;
-      }, 280);
+      }, 340);
       backdropTimers.set(backdropEl, timer);
     }
   }
@@ -184,7 +223,9 @@
       const drawer = document.getElementById('navDrawer');
       const backdrop = document.getElementById('navBackdrop');
       const toggle = document.getElementById('navToggleBtn');
-      if (drawer && drawer.classList.contains('open')) {
+      if (drawer && isDrawerOpen(drawer)) {
+        cancelFramePair(drawerFrames, drawer);
+        drawer.dataset.open = 'false';
         drawer.classList.remove('open');
         drawer.setAttribute('aria-hidden', 'true');
         if (toggle) toggle.setAttribute('aria-expanded', 'false');
@@ -234,7 +275,7 @@
     const drawer = document.getElementById('navDrawer');
     const backdrop = document.getElementById('navBackdrop');
     const toggle = document.getElementById('navToggleBtn');
-    if (drawer && drawer.classList.contains('open')) {
+    if (drawer && isDrawerOpen(drawer)) {
       setDrawerOpen(drawer, backdrop, toggle, false);
     }
 
@@ -256,6 +297,7 @@
     closeModal,
     isPopoverOpen,
     setPopoverOpen,
+    isDrawerOpen,
     setDrawerOpen,
   };
 })();

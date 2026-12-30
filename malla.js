@@ -35,6 +35,7 @@
     closeModal: (el, cb) => { if (el) { el.classList.remove('is-open', 'is-closing'); el.hidden = true; } if (cb) cb(); },
     isPopoverOpen: el => Boolean(el && !el.hidden),
     setPopoverOpen: (pop, btn, open) => { if (pop) pop.hidden = !open; if (btn) btn.setAttribute('aria-expanded', String(Boolean(open))); },
+    isDrawerOpen: el => Boolean(el && el.classList.contains('open')),
     setDrawerOpen: (drawer, backdrop, btn, open) => {
       if (drawer) { drawer.classList.toggle('open', Boolean(open)); drawer.setAttribute('aria-hidden', String(!open)); }
       if (backdrop) { backdrop.hidden = !open; backdrop.classList.toggle('is-open', Boolean(open)); }
@@ -254,7 +255,7 @@
     const navDrawer = document.getElementById('navDrawer');
     const modalIds = ['detailModal', 'moveCourseModal', 'exportReadyModal', 'customWelcomeModal'];
     const anyModal = modalIds.some(id => motion.isModalOpen(document.getElementById(id)));
-    const lock = Boolean((navDrawer && navDrawer.classList.contains('open')) || anyModal);
+    const lock = Boolean(motion.isDrawerOpen(navDrawer) || anyModal);
     document.documentElement.classList.toggle('scroll-locked', lock);
     document.body.classList.toggle('scroll-locked', lock);
   }
@@ -1987,7 +1988,7 @@
       syncScrollLock();
     };
 
-    on('navToggleBtn', 'click', () => setNavOpen(!navDrawer.classList.contains('open')));
+    on('navToggleBtn', 'click', () => setNavOpen(!motion.isDrawerOpen(navDrawer)));
     on('navBackdrop', 'click', () => setNavOpen(false));
     on('navCloseBtn', 'click', () => setNavOpen(false));
 
@@ -2133,7 +2134,7 @@
       else if (welcomeModal && motion.isModalOpen(welcomeModal)) closeCustomWelcomeModal();
       else if (moveModal && motion.isModalOpen(moveModal)) closeMoveCourseModal();
       else if (detailModal && motion.isModalOpen(detailModal)) closeDetailModal();
-      else if (navDrawer && navDrawer.classList.contains('open')) setNavOpen(false);
+      else if (motion.isDrawerOpen(navDrawer)) setNavOpen(false);
     });
   }
 

@@ -120,11 +120,8 @@ html, body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .aura-blob,
-  .home-header,
-  .option-card {
+  .aura-blob {
     animation: none !important;
-    transition: none !important;
   }
 }
 

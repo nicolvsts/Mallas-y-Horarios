@@ -68,6 +68,7 @@
     closeModal: (el, cb) => { if (el) { el.classList.remove('is-open', 'is-closing'); el.hidden = true; } if (cb) cb(); },
     isPopoverOpen: el => Boolean(el && !el.hidden),
     setPopoverOpen: (pop, btn, open) => { if (pop) pop.hidden = !open; if (btn) btn.setAttribute('aria-expanded', String(Boolean(open))); },
+    isDrawerOpen: el => Boolean(el && el.classList.contains('open')),
     setDrawerOpen: (drawer, backdrop, btn, open) => {
       if (drawer) { drawer.classList.toggle('open', Boolean(open)); drawer.setAttribute('aria-hidden', String(!open)); }
       if (backdrop) { backdrop.hidden = !open; backdrop.classList.toggle('is-open', Boolean(open)); }
@@ -97,7 +98,7 @@
      =========================== */
   function syncScrollLock() {
     const drawer = document.getElementById('navDrawer');
-    const drawerOpen = Boolean(drawer && drawer.classList.contains('open'));
+    const drawerOpen = motion.isDrawerOpen(drawer);
     const modalIds = [
       'coursesManagerModal',
       'courseModal',
@@ -1809,7 +1810,7 @@
     // Menú lateral ☰
     on('navToggleBtn', 'click', () => {
       const drawer = document.getElementById('navDrawer');
-      setNavOpen(!(drawer && drawer.classList.contains('open')));
+      setNavOpen(!motion.isDrawerOpen(drawer));
     });
     on('navCloseBtn', 'click', () => setNavOpen(false));
     on('navBackdrop', 'click', () => setNavOpen(false));
@@ -2017,7 +2018,7 @@
       else if (courseModal && motion.isModalOpen(courseModal)) closeCourseModal();
       else if (mgrModal && motion.isModalOpen(mgrModal)) closeCoursesManagerModal();
       else if (custModal && motion.isModalOpen(custModal)) closeCustomizeModal();
-      else if (drawer && drawer.classList.contains('open')) setNavOpen(false);
+      else if (motion.isDrawerOpen(drawer)) setNavOpen(false);
     });
   }
 
