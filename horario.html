@@ -2,13 +2,14 @@
 <html lang="es" data-theme="light">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" id="appViewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <script>(function(){var MIN=434,vp=document.getElementById('appViewport');if(!vp)return;function measureBase(){var ls=window.matchMedia&&window.matchMedia('(orientation: landscape)').matches;var sw=screen&&screen.width?screen.width:0,sh=screen&&screen.height?screen.height:0;var sd=sw&&sh?(ls?Math.max(sw,sh):Math.min(sw,sh)):0;var iw=window.innerWidth||0;return iw>0&&sd>0?Math.min(iw,sd):(iw||sd||MIN);}function apply(){var dw=measureBase();window.__appDeviceWidth=dw;if(dw>0&&dw<MIN){var sc=Math.max(0.7,Math.min(1,+(dw/MIN).toFixed(4)));vp.setAttribute('content','width='+MIN+', initial-scale='+sc+', viewport-fit=cover');}else{vp.setAttribute('content','width=device-width, initial-scale=1.0, viewport-fit=cover');}}function refresh(){vp.setAttribute('content','width=device-width, initial-scale=1.0, viewport-fit=cover');setTimeout(apply,140);}apply();window.addEventListener('orientationchange',refresh);if(screen&&screen.orientation&&screen.orientation.addEventListener){screen.orientation.addEventListener('change',refresh);}})();</script>
   <title>Mi Horario — Planificador Universitario</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <script>try{var d=JSON.parse(sessionStorage.getItem('planificador-nav-dir')||'null');if(d&&Date.now()-d.t<4000){document.documentElement.classList.add('nav-enter-'+d.dir,'is-cam-entering');}sessionStorage.removeItem('planificador-nav-dir');}catch(e){}</script>
-  <link rel="stylesheet" href="styles.css?v=24" />
+  <link rel="stylesheet" href="styles.css?v=25" />
 </head>
 <body>
   <!-- Barra superior limpia (igual que Malla Interactiva) -->

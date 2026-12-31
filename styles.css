@@ -1827,6 +1827,10 @@ body.is-page-leaving .app-shell {
     font-size: 12px;
   }
 
+  .input {
+    font-size: 16px;
+  }
+
   .schedule-actions-bar {
     gap: 6px;
   }
