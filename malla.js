@@ -2163,21 +2163,4 @@
   renderLegend();
   bindEvents();
   render(false);
-
-  // Si la fuente del sistema en el teléfono hace que la barra requiera más de 434 px, ajustar viewport al ancho real necesario
-  const ensureTopbarViewportFit = () => {
-    const vp = document.getElementById('appViewport');
-    const topbar = document.querySelector('.malla-topbar');
-    const dw = Number(window.__appDeviceWidth || 0);
-    if (!vp || !topbar || !dw || dw >= 480) return;
-    const needed = Math.max(434, Math.ceil(topbar.scrollWidth));
-    if (dw < needed) {
-      const sc = Math.max(0.7, Math.min(1, +(dw / needed).toFixed(4)));
-      vp.setAttribute('content', `width=${needed}, initial-scale=${sc}, viewport-fit=cover`);
-    }
-  };
-  if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(ensureTopbarViewportFit);
-  }
-  window.addEventListener('load', ensureTopbarViewportFit);
 })();
