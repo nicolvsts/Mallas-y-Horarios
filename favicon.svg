@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1b2131"/>
+      <stop offset="100%" stop-color="#0e111a"/>
+    </linearGradient>
+    <radialGradient id="g1" cx="18%" cy="18%" r="68%">
+      <stop offset="0%" stop-color="rgba(99,102,241,0.198)"/>
+      <stop offset="52%" stop-color="rgba(99,102,241,0.063)"/>
+      <stop offset="100%" stop-color="rgba(99,102,241,0)"/>
+    </radialGradient>
+    <radialGradient id="g2" cx="86%" cy="84%" r="65%">
+      <stop offset="0%" stop-color="rgba(6,182,212,0.153)"/>
+      <stop offset="52%" stop-color="rgba(6,182,212,0.045)"/>
+      <stop offset="100%" stop-color="rgba(6,182,212,0)"/>
+    </radialGradient>
+    <clipPath id="clip">
+      <rect width="100" height="100" rx="22" ry="22"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#clip)">
+    <rect width="100" height="100" fill="url(#base)"/>
+    <rect width="100" height="100" fill="url(#g1)"/>
+    <rect width="100" height="100" fill="url(#g2)"/>
+    <g transform="translate(50 50) scale(0.86) translate(-50 -50)" fill="none" stroke="#f8fafc" stroke-width="3.85" stroke-linecap="round" stroke-linejoin="round">
+      <g opacity="0.81">
+        <line x1="10" y1="74.5" x2="80" y2="43.5"/>
+        <line x1="27.5" y1="66.7" x2="27.5" y2="28.5"/>
+        <line x1="66" y1="49.7" x2="66" y2="11.5"/>
+        <path d="M 8 69.5 Q 20.5 53.5 27.5 28.5 Q 45 73 66 11.5 Q 72 24 80.5 29.5"/>
+      </g>
+      <g>
+        <line x1="19" y1="84.5" x2="91" y2="52.5"/>
+        <line x1="36.5" y1="76.7" x2="36.5" y2="38.5"/>
+        <line x1="75" y1="59.7" x2="75" y2="21.5"/>
+        <path d="M 17 79.5 Q 29.5 63.5 36.5 38.5 Q 54 83 75 21.5 Q 82.5 36.5 92.5 42.5"/>
+      </g>
+    </g>
+  </g>
+</svg>
