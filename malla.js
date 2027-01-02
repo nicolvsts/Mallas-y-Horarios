@@ -1,32 +1,77 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'malla-civ-1115-state-v1';
-  const CUSTOM_SAVED_KEY = 'malla-civ-1115-custom-saved-v1';
+  const SELECTED_PLAN_KEY = 'malla-selected-plan-v1';
   const CUSTOM_WELCOME_HIDE_KEY = 'malla-civ-1115-custom-welcome-hide-v1';
 
-  const data = window.MALLA_DATA;
+  const rawCatalog = Array.isArray(window.MALLA_CATALOG) && window.MALLA_CATALOG.length
+    ? window.MALLA_CATALOG
+    : (window.MALLA_DATA ? [window.MALLA_DATA] : []);
   const opt = window.MallaOptimizer;
-  if (!data || !opt) return;
+  if (!rawCatalog.length || !opt) return;
 
-  const bySigla = new Map(data.courses.map(c => [c.sigla, c]));
+  const plansCatalog = rawCatalog.map((plan, idx) => {
+    const id = plan.id || `plan-${idx + 1}`;
+    return {
+      ...plan,
+      id,
+      university: plan.university || 'UTFSM',
+      universityFull: plan.universityFull || plan.university || 'UTFSM',
+      storageKey: plan.storageKey || `malla-${id}-state-v1`,
+      customSavedKey: plan.customSavedKey || `malla-${id}-custom-saved-v1`,
+    };
+  });
+  const plansById = new Map(plansCatalog.map(p => [p.id, p]));
 
-  // Mapa de dependientes directos (qué ramos usan a cada sigla como prerrequisito)
-  const dependentsMap = new Map();
-  for (const c of data.courses) dependentsMap.set(c.sigla, new Set());
-  for (const c of data.courses) {
-    for (const group of c.prereqGroups) {
-      for (const reqSigla of group) {
-        if (dependentsMap.has(reqSigla)) {
-          dependentsMap.get(reqSigla).add(c.sigla);
+  function loadSelectedPlanId() {
+    try {
+      const saved = localStorage.getItem(SELECTED_PLAN_KEY);
+      if (saved && plansById.has(saved)) return saved;
+    } catch {
+      // Ignorar si localStorage no está disponible
+    }
+    return plansCatalog[0].id;
+  }
+
+  function saveSelectedPlanId(id) {
+    try {
+      localStorage.setItem(SELECTED_PLAN_KEY, id);
+    } catch {
+      // Ignorar si localStorage no está disponible
+    }
+  }
+
+  let data = plansById.get(loadSelectedPlanId()) || plansCatalog[0];
+  window.MALLA_DATA = data;
+
+  let bySigla = new Map();
+  let dependentsMap = new Map();
+
+  function rebuildPlanIndexes() {
+    bySigla = new Map(data.courses.map(c => [c.sigla, c]));
+    dependentsMap = new Map();
+    for (const c of data.courses) dependentsMap.set(c.sigla, new Set());
+    for (const c of data.courses) {
+      for (const group of c.prereqGroups || []) {
+        for (const reqSigla of group) {
+          if (dependentsMap.has(reqSigla)) {
+            dependentsMap.get(reqSigla).add(c.sigla);
+          }
         }
       }
     }
   }
 
+  function hasUsmCredits() {
+    return data.courses.some(c => c.usm != null);
+  }
+
+  rebuildPlanIndexes();
+
   let state = loadState();
   let previousUnlocked = new Set();
   let previousApproved = new Set(state.approved);
+  let pickerDraft = { university: data.university, career: data.career, planId: data.id };
 
   const motion = window.AppMotion || {
     prefersReducedMotion: () => false,
@@ -74,12 +119,12 @@
      =========================== */
   function loadState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(data.storageKey);
       if (!raw) return { approved: [], creditSystem: 'sct' };
       const parsed = JSON.parse(raw);
       return {
         approved: Array.isArray(parsed.approved) ? parsed.approved.filter(s => bySigla.has(s)) : [],
-        creditSystem: parsed.creditSystem === 'usm' ? 'usm' : 'sct',
+        creditSystem: parsed.creditSystem === 'usm' && hasUsmCredits() ? 'usm' : 'sct',
       };
     } catch {
       return { approved: [], creditSystem: 'sct' };
@@ -88,7 +133,7 @@
 
   function saveState() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(data.storageKey, JSON.stringify(state));
     } catch {
       // Ignorar si localStorage no está disponible
     }
@@ -96,7 +141,7 @@
 
   function loadSavedCustomPlan() {
     try {
-      const raw = localStorage.getItem(CUSTOM_SAVED_KEY);
+      const raw = localStorage.getItem(data.customSavedKey);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       return parsed && typeof parsed === 'object' ? parsed : null;
@@ -110,7 +155,7 @@
     try {
       const hasAny = Object.keys(customState.placements).length > 0;
       if (!hasAny) {
-        localStorage.removeItem(CUSTOM_SAVED_KEY);
+        localStorage.removeItem(data.customSavedKey);
         showToast('Malla guardada limpiada');
         return;
       }
@@ -124,7 +169,7 @@
         totalSemesters: getEffectiveTotalSemesters(),
         hasGenerated: customState.hasGenerated,
       };
-      localStorage.setItem(CUSTOM_SAVED_KEY, JSON.stringify(snapshot));
+      localStorage.setItem(data.customSavedKey, JSON.stringify(snapshot));
       showToast('Malla personalizada guardada');
     } catch {
       showToast('No se pudo guardar en este navegador');
@@ -274,11 +319,248 @@
 
   function syncScrollLock() {
     const navDrawer = document.getElementById('navDrawer');
-    const modalIds = ['detailModal', 'moveCourseModal', 'exportReadyModal', 'customWelcomeModal'];
+    const modalIds = ['detailModal', 'moveCourseModal', 'exportReadyModal', 'customWelcomeModal', 'planPickerModal'];
     const anyModal = modalIds.some(id => motion.isModalOpen(document.getElementById(id)));
     const lock = Boolean(motion.isDrawerOpen(navDrawer) || anyModal);
     document.documentElement.classList.toggle('scroll-locked', lock);
     document.body.classList.toggle('scroll-locked', lock);
+  }
+
+  /* ===========================
+     Selector de Universidad, Carrera y Plan (Opción B)
+     =========================== */
+  function normalizeSearchText(str) {
+    return String(str ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  }
+
+  function getCatalogUniversities() {
+    const seen = new Map();
+    for (const p of plansCatalog) {
+      if (!seen.has(p.university)) {
+        seen.set(p.university, { code: p.university, full: p.universityFull });
+      }
+    }
+    return Array.from(seen.values());
+  }
+
+  function getCareersForUniversity(uniCode) {
+    const seen = new Map();
+    for (const p of plansCatalog) {
+      if (p.university !== uniCode) continue;
+      if (!seen.has(p.career)) {
+        seen.set(p.career, { name: p.career, planCount: 0 });
+      }
+      seen.get(p.career).planCount += 1;
+    }
+    return Array.from(seen.values());
+  }
+
+  function getPlansForCareer(uniCode, careerName) {
+    return plansCatalog.filter(p => p.university === uniCode && p.career === careerName);
+  }
+
+  function renderPlanSelectorPill() {
+    const uniEl = document.getElementById('planPillUni');
+    const careerEl = document.getElementById('planPillCareer');
+    const planEl = document.getElementById('planPillPlan');
+    const btn = document.getElementById('planSelectorBtn');
+    if (uniEl) uniEl.textContent = data.university;
+    if (careerEl) careerEl.textContent = data.career;
+    if (planEl) planEl.textContent = data.plan;
+    if (btn) {
+      btn.setAttribute('aria-label', `Cambiar malla (${data.university} · ${data.career} · ${data.plan})`);
+    }
+  }
+
+  function openPlanPickerModal() {
+    const modal = document.getElementById('planPickerModal');
+    if (!modal) return;
+    setExportPopoverOpen(false);
+    pickerDraft = {
+      university: data.university,
+      career: data.career,
+      planId: data.id,
+    };
+    const searchInput = document.getElementById('pickerCareerSearch');
+    const clearBtn = document.getElementById('pickerSearchClear');
+    if (searchInput) searchInput.value = '';
+    if (clearBtn) clearBtn.hidden = true;
+    renderPlanPickerModal();
+    motion.openModal(modal);
+    syncScrollLock();
+  }
+
+  function closePlanPickerModal() {
+    const modal = document.getElementById('planPickerModal');
+    motion.closeModal(modal);
+    syncScrollLock();
+  }
+
+  function renderPlanPickerModal() {
+    const uniListEl = document.getElementById('pickerUniList');
+    const careerListEl = document.getElementById('pickerCareerList');
+    const planListEl = document.getElementById('pickerPlanList');
+    const searchInput = document.getElementById('pickerCareerSearch');
+    const clearBtn = document.getElementById('pickerSearchClear');
+    const catalogNote = document.getElementById('pickerCatalogNote');
+    if (!uniListEl || !careerListEl || !planListEl) return;
+
+    const rawQuery = searchInput ? searchInput.value : '';
+    const query = normalizeSearchText(rawQuery);
+    if (clearBtn) clearBtn.hidden = rawQuery.length === 0;
+
+    // 1) Universidades
+    const universities = getCatalogUniversities();
+    uniListEl.innerHTML = '';
+    for (const u of universities) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const active = u.code === pickerDraft.university;
+      btn.className = `picker-uni-btn${active ? ' is-selected' : ''}`;
+      btn.setAttribute('aria-pressed', String(active));
+      btn.innerHTML = `
+        <span class="picker-uni-code">${escapeHtml(u.code)}</span>
+        ${u.full && u.full !== u.code ? `<span class="picker-uni-full" title="${escapeHtml(u.full)}">${escapeHtml(u.full)}</span>` : ''}
+      `;
+      btn.addEventListener('click', () => {
+        if (pickerDraft.university === u.code) return;
+        pickerDraft.university = u.code;
+        const careers = getCareersForUniversity(u.code);
+        pickerDraft.career = careers.length ? careers[0].name : '';
+        const plans = getPlansForCareer(u.code, pickerDraft.career);
+        pickerDraft.planId = plans.length ? plans[0].id : '';
+        renderPlanPickerModal();
+      });
+      uniListEl.appendChild(btn);
+    }
+
+    // 2) Carreras filtradas
+    const allCareers = getCareersForUniversity(pickerDraft.university);
+    const filteredCareers = query
+      ? allCareers.filter(c => normalizeSearchText(c.name).includes(query))
+      : allCareers;
+
+    careerListEl.innerHTML = '';
+    if (!filteredCareers.length) {
+      const empty = document.createElement('div');
+      empty.className = 'picker-career-empty';
+      empty.textContent = `No se encontraron carreras para "${rawQuery.trim()}"`;
+      careerListEl.appendChild(empty);
+    } else {
+      for (const c of filteredCareers) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const active = c.name === pickerDraft.career;
+        btn.className = `picker-career-item${active ? ' is-selected' : ''}`;
+        btn.setAttribute('role', 'option');
+        btn.setAttribute('aria-selected', String(active));
+        const metaText = `${c.planCount} ${c.planCount === 1 ? 'plan' : 'planes'}`;
+        btn.innerHTML = `
+          <span class="picker-career-name">${escapeHtml(c.name)}</span>
+          <span class="picker-career-meta">${escapeHtml(metaText)}</span>
+        `;
+        btn.addEventListener('click', () => {
+          pickerDraft.career = c.name;
+          const plans = getPlansForCareer(pickerDraft.university, c.name);
+          if (!plans.some(p => p.id === pickerDraft.planId)) {
+            pickerDraft.planId = plans.length ? plans[0].id : '';
+          }
+          renderPlanPickerModal();
+        });
+        careerListEl.appendChild(btn);
+      }
+    }
+
+    // 3) Planes de la carrera seleccionada
+    const plans = getPlansForCareer(pickerDraft.university, pickerDraft.career);
+    planListEl.innerHTML = '';
+    for (const p of plans) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const active = p.id === pickerDraft.planId;
+      btn.className = `picker-plan-btn${active ? ' is-selected' : ''}`;
+      btn.setAttribute('aria-pressed', String(active));
+      const metaText = `${p.totalSemesters} sem. · ${p.courses.length} ramos`;
+      btn.innerHTML = `
+        <span class="picker-plan-name">${escapeHtml(p.plan)}</span>
+        <span class="picker-plan-meta">${escapeHtml(metaText)}</span>
+      `;
+      btn.addEventListener('click', () => {
+        pickerDraft.planId = p.id;
+        renderPlanPickerModal();
+      });
+      planListEl.appendChild(btn);
+    }
+
+    if (catalogNote) {
+      catalogNote.hidden = plansCatalog.length > 1;
+    }
+  }
+
+  function switchActivePlan(newPlanId) {
+    const nextPlan = plansById.get(newPlanId);
+    if (!nextPlan || nextPlan.id === data.id) return;
+
+    const myToken = ++modeTransitionToken;
+    if (modeTransitionTimer) {
+      clearTimeout(modeTransitionTimer);
+      modeTransitionTimer = null;
+    }
+    cancelModeEnterFrames();
+
+    const applySwitch = () => {
+      if (myToken !== modeTransitionToken) return;
+      data = nextPlan;
+      window.MALLA_DATA = data;
+      saveSelectedPlanId(data.id);
+      rebuildPlanIndexes();
+
+      state = loadState();
+      previousUnlocked = new Set();
+      previousApproved = new Set(state.approved);
+      customState = {
+        active: false,
+        approved: [],
+        startSemester: 1,
+        activeSem: 1,
+        maxSct: 35,
+        placements: {},
+        pinned: [],
+        totalSemesters: data.totalSemesters,
+        trayCollapsed: true,
+        hasGenerated: false,
+      };
+      openNoticeKeys.clear();
+      lastAnimatedSiglas = new Set();
+
+      renderPlanSelectorPill();
+      renderLegend();
+      syncModeVisibility();
+      render(false);
+
+      const scroller = document.getElementById('mallaScrollContainer');
+      if (scroller) scroller.scrollLeft = 0;
+
+      const boardEl = document.getElementById('mallaBoard');
+      animateModeElementsIn([boardEl], myToken);
+      showToast(`Malla: ${data.career} · ${data.plan}`);
+    };
+
+    if (motion.prefersReducedMotion()) {
+      applySwitch();
+      return;
+    }
+
+    const boardEl = document.getElementById('mallaBoard');
+    if (boardEl) boardEl.classList.add('is-mode-exiting');
+    modeTransitionTimer = setTimeout(() => {
+      modeTransitionTimer = null;
+      applySwitch();
+    }, 145);
   }
 
   function setExportPopoverOpen(open) {
@@ -448,7 +730,9 @@
 
     const creditsStr = course.usm != null
       ? `${course.sct} SCT · ${course.usm} USM`
-      : `${course.sct} SCT (USM no especificado)`;
+      : hasUsmCredits()
+        ? `${course.sct} SCT (USM no especificado)`
+        : `${course.sct} SCT`;
 
     const unlocks = Array.from(dependentsMap.get(course.sigla) || []).map(s => {
       const dep = bySigla.get(s);
@@ -490,7 +774,7 @@
       </div>
 
       <div class="detail-section">
-        <h3>Requisitos (Plan 1115)</h3>
+        <h3>Requisitos (${escapeHtml(data.plan)})</h3>
         ${prereqHtml}
       </div>
 
@@ -741,6 +1025,11 @@
     const unlockedCount = currentUnlocked.size;
     document.getElementById('unlockedSummary').textContent =
       `${unlockedCount} ${unlockedCount === 1 ? 'asignatura disponible' : 'asignaturas disponibles'} para cursar`;
+
+    const toggleCreditsBtn = document.getElementById('toggleCreditsBtn');
+    if (toggleCreditsBtn) {
+      toggleCreditsBtn.hidden = !hasUsmCredits();
+    }
   }
 
   /* ===========================
@@ -772,6 +1061,8 @@
 
     const toolbar = document.getElementById('customToolbar');
     if (toolbar) toolbar.hidden = !active;
+    const selectorBar = document.getElementById('planSelectorBar');
+    if (selectorBar) selectorBar.hidden = active;
     setPendingTrayVisible(active && !generated);
 
     document.getElementById('normalStatsPanel').hidden = active;
@@ -852,6 +1143,8 @@
 
       const boardEl = document.getElementById('mallaBoard');
       const toolbarEl = document.getElementById('customToolbar');
+      const selectorBar = document.getElementById('planSelectorBar');
+      if (selectorBar) selectorBar.classList.remove('is-mode-exiting', 'is-mode-preenter');
 
       syncModeVisibility();
       renderCustomMode();
@@ -874,7 +1167,9 @@
     }
 
     const boardEl = document.getElementById('mallaBoard');
+    const selectorBar = document.getElementById('planSelectorBar');
     if (boardEl) boardEl.classList.add('is-mode-exiting');
+    if (selectorBar) selectorBar.classList.add('is-mode-exiting');
     setCareerTitleCustom(true);
     modeTransitionTimer = setTimeout(() => {
       modeTransitionTimer = null;
@@ -903,12 +1198,13 @@
       customState.active = false;
       const boardEl = document.getElementById('mallaBoard');
       const toolbarEl = document.getElementById('customToolbar');
+      const selectorBar = document.getElementById('planSelectorBar');
       if (toolbarEl) toolbarEl.classList.remove('is-mode-exiting', 'is-mode-preenter');
 
       syncScrollLock();
       syncModeVisibility();
       render(false);
-      animateModeElementsIn([boardEl], myToken);
+      animateModeElementsIn([selectorBar, boardEl], myToken);
     };
 
     if (motion.prefersReducedMotion()) {
@@ -2014,6 +2310,29 @@
     on('navBackdrop', 'click', () => setNavOpen(false));
     on('navCloseBtn', 'click', () => setNavOpen(false));
 
+    // Selector de Universidad, Carrera y Plan (Opción B)
+    on('planSelectorBtn', 'click', openPlanPickerModal);
+    on('closePlanPickerBtn', 'click', closePlanPickerModal);
+    on('planPickerModal', 'click', e => {
+      if (e.target.id === 'planPickerModal') closePlanPickerModal();
+    });
+    on('pickerCareerSearch', 'input', renderPlanPickerModal);
+    on('pickerSearchClear', 'click', () => {
+      const searchInput = document.getElementById('pickerCareerSearch');
+      if (searchInput) {
+        searchInput.value = '';
+        searchInput.focus();
+      }
+      renderPlanPickerModal();
+    });
+    on('applyPlanPickerBtn', 'click', () => {
+      const targetId = pickerDraft.planId;
+      closePlanPickerModal();
+      if (targetId && targetId !== data.id) {
+        switchActivePlan(targetId);
+      }
+    });
+
     // Controles modo normal
     on('clearApprovedBtn', 'click', () => {
       state.approved = [];
@@ -2147,12 +2466,14 @@
       if (e.key !== 'Escape') return;
       const exportPop = document.getElementById('exportPopover');
       const exportReady = document.getElementById('exportReadyModal');
+      const planPicker = document.getElementById('planPickerModal');
       const welcomeModal = document.getElementById('customWelcomeModal');
       const moveModal = document.getElementById('moveCourseModal');
       const detailModal = document.getElementById('detailModal');
 
       if (exportPop && motion.isPopoverOpen(exportPop)) setExportPopoverOpen(false);
       else if (exportReady && motion.isModalOpen(exportReady)) closeExportReadyModal();
+      else if (planPicker && motion.isModalOpen(planPicker)) closePlanPickerModal();
       else if (welcomeModal && motion.isModalOpen(welcomeModal)) closeCustomWelcomeModal();
       else if (moveModal && motion.isModalOpen(moveModal)) closeMoveCourseModal();
       else if (detailModal && motion.isModalOpen(detailModal)) closeDetailModal();
@@ -2160,6 +2481,7 @@
     });
   }
 
+  renderPlanSelectorPill();
   renderLegend();
   bindEvents();
   render(false);

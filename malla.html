@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
   <script>try{var d=JSON.parse(sessionStorage.getItem('planificador-nav-dir')||'null');if(d&&Date.now()-d.t<4000){document.documentElement.classList.add('nav-enter-'+d.dir,'is-cam-entering');}sessionStorage.removeItem('planificador-nav-dir');}catch(e){}</script>
-  <link rel="stylesheet" href="malla.css?v=41" />
+  <link rel="stylesheet" href="malla.css?v=42" />
 </head>
 <body>
   <!-- Efecto ambiental (Breathing Aura / Ambient Thinking Glow) en modo Malla personalizada -->
@@ -103,6 +103,18 @@
   </header>
 
   <main class="malla-main">
+    <!-- Selector compacto de Universidad, Carrera y Plan (Opción B) -->
+    <div class="plan-selector-bar" id="planSelectorBar">
+      <button type="button" class="plan-selector-pill" id="planSelectorBtn" aria-haspopup="dialog" aria-controls="planPickerModal" aria-label="Cambiar universidad, carrera o plan de estudios">
+        <span class="plan-pill-uni" id="planPillUni">UTFSM</span>
+        <span class="plan-pill-sep" aria-hidden="true">·</span>
+        <span class="plan-pill-career" id="planPillCareer">Ingeniería Civil</span>
+        <span class="plan-pill-sep" aria-hidden="true">·</span>
+        <span class="plan-pill-plan" id="planPillPlan">Plan 1115</span>
+        <svg class="plan-pill-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+    </div>
+
     <!-- Barra de controles del modo Malla personalizada -->
     <section class="custom-toolbar" id="customToolbar" hidden aria-label="Controles de malla personalizada">
       <div class="toolbar-group toolbar-slider-group">
@@ -285,13 +297,55 @@
     </div>
   </div>
 
+  <!-- Modal de selección de Universidad, Carrera y Plan -->
+  <div class="modal-overlay" id="planPickerModal" hidden aria-modal="true" role="dialog" aria-labelledby="planPickerTitle">
+    <div class="modal modal-compact plan-picker-modal">
+      <div class="modal-header modal-header-light">
+        <div>
+          <span class="detail-sigla plan-picker-eyebrow">SELECTOR DE MALLA</span>
+          <h2 id="planPickerTitle">Cambiar carrera y plan</h2>
+        </div>
+        <button type="button" class="close-btn close-btn-dark" id="closePlanPickerBtn" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-body plan-picker-body">
+        <div class="plan-picker-section" id="pickerUniSection">
+          <div class="plan-picker-label">Universidad</div>
+          <div class="picker-uni-grid" id="pickerUniList"></div>
+        </div>
+
+        <div class="plan-picker-section">
+          <label class="plan-picker-label" for="pickerCareerSearch">Carrera</label>
+          <div class="picker-search-wrap" id="pickerSearchWrap">
+            <svg class="picker-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="pickerCareerSearch" class="picker-search-input" placeholder="Buscar carrera..." autocomplete="off" spellcheck="false" />
+            <button type="button" class="picker-search-clear" id="pickerSearchClear" aria-label="Limpiar búsqueda" hidden>✕</button>
+          </div>
+          <div class="picker-career-list" id="pickerCareerList" role="listbox" aria-label="Carreras disponibles"></div>
+        </div>
+
+        <div class="plan-picker-section">
+          <div class="plan-picker-label">Plan de estudios</div>
+          <div class="picker-plan-grid" id="pickerPlanList"></div>
+        </div>
+
+        <p class="picker-catalog-note" id="pickerCatalogNote" hidden>
+          Próximamente se incorporarán más carreras y planes de estudio.
+        </p>
+
+        <button type="button" class="modal-btn modal-btn-primary modal-btn-block plan-picker-apply" id="applyPlanPickerBtn">
+          Ver malla seleccionada
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
   <script src="transitions.js?v=6" defer></script>
-  <script src="malla-data.js?v=10" defer></script>
+  <script src="malla-data.js?v=11" defer></script>
   <script src="malla-optimizer.js?v=3" defer></script>
-  <script src="malla.js?v=37" defer></script>
+  <script src="malla.js?v=38" defer></script>
 </body>
 </html>

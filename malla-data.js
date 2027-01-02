@@ -1,7 +1,14 @@
-window.MALLA_DATA = {
+window.MALLA_CATALOG = window.MALLA_CATALOG || [];
+
+window.MALLA_CATALOG.push({
+  id: 'utfsm-ing-civil-1115',
+  university: 'UTFSM',
+  universityFull: 'Universidad Técnica Federico Santa María',
   career: 'Ingeniería Civil',
   plan: 'Plan 1115',
   campus: 'Casa Central Valparaíso · UTFSM',
+  storageKey: 'malla-civ-1115-state-v1',
+  customSavedKey: 'malla-civ-1115-custom-saved-v1',
   totalSemesters: 12,
   totalRows: 6,
   categories: {
@@ -1082,4 +1089,6 @@ window.MALLA_DATA = {
       description: 'Proyecto integrador de especialidad elegible en área estructural, geotécnica, vial o hidráulica.',
     },
   ],
-};
+});
+
+window.MALLA_DATA = window.MALLA_CATALOG[0];
